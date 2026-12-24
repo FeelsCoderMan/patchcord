@@ -1,37 +1,10 @@
 # Patchcord
 
-Patchcord is an application that lets you connect devices on the same router through a
-simple UI, to send files and share your screen without using the internet.
+Send files and share your screen between two devices on the same router, without going
+through the internet. A native app for Linux and Windows, written in C with
+[raylib](https://www.raylib.com/).
 
-**AI disclosure:** AI is used in the development of this project.
-
-## Requirements
-
-**Fedora 44:** clang 22, lld 22 and GNU Make 4.4
-
-**Windows:** [MSYS2](https://www.msys2.org/). In its CLANG64 terminal, run
-`pacman -S make mingw-w64-clang-x86_64-clang`
-
-## Quick Start
-
-```sh
-make build
-make run
-```
-
-## Commands
-
-The commands are the same on both systems.
-
-| Command                     | What it does                                               |
-| --------------------------- | ---------------------------------------------------------- |
-| `make build`                | Builds for the system you are on                           |
-| `make run`                  | Builds if needed, then starts the app                      |
-| `make clean`                | Deletes everything that was built                          |
-| `make build TARGET=windows` | Builds the Windows app on Linux (needs MinGW-w64 and LLVM) |
-
-On Linux, the app supports Wayland and X11. To leave one out, run `make clean`, then
-`make build X11=FALSE` or `make build WAYLAND=FALSE`.
+Early development: nothing is usable yet.
 
 ## License
 
