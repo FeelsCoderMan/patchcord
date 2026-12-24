@@ -35,6 +35,20 @@ typedef struct {
     unsigned char data[NET_DATAGRAM_SIZE];
 } NetDatagram;
 
+// Bytes to send over TCP. Set sent to 0; each net_tcp_send continues from there.
+typedef struct {
+    const void *data;
+    size_t size;
+    size_t sent;
+} NetOutput;
+
+// Room for bytes from TCP. Set received to 0; each net_tcp_receive adds after the last byte.
+typedef struct {
+    void *data;
+    size_t size;
+    size_t received;
+} NetInput;
+
 // Prepares the system's network library. Call it once before anything else here.
 bool net_start(void);
 
@@ -43,6 +57,9 @@ void net_stop(void);
 
 // Opens a UDP socket on all networks. Port 0 picks a free port.
 bool net_udp_open(uint16_t port, NetSocket *out);
+
+// Opens a TCP socket that other devices can connect to. Port 0 picks a free port.
+bool net_tcp_listen(uint16_t port, NetSocket *out);
 
 // Tells which address and port a socket uses, for example after opening it with port 0.
 bool net_local_address(NetSocket socket, NetAddress *out);
@@ -55,6 +72,21 @@ NetResult net_udp_send(NetSocket socket, const NetDatagram *datagram);
 
 // Takes the next datagram that arrived. One that is too long is cut to NET_DATAGRAM_SIZE.
 NetResult net_udp_receive(NetSocket socket, NetDatagram *out);
+
+// Takes the next device that connected to a listening socket, and tells its address.
+NetResult net_tcp_accept(NetSocket listener, NetSocket *out, NetAddress *from);
+
+// Starts connecting to a device. Wait until the socket can write, then ask for the result.
+bool net_tcp_connect(NetAddress to, NetSocket *out);
+
+// Tells whether connecting worked: NET_OK, NET_ERROR, or NET_AGAIN if it is still going on.
+NetResult net_tcp_connect_result(NetSocket socket);
+
+// Sends as much of the rest as fits right now. Everything is sent once sent equals size.
+NetResult net_tcp_send(NetSocket socket, NetOutput *output);
+
+// Receives what has arrived, up to the free room. The input is full once received equals size.
+NetResult net_tcp_receive(NetSocket socket, NetInput *input);
 
 // One socket to watch with net_wait.
 typedef struct {

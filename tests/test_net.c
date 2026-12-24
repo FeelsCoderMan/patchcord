@@ -4,12 +4,21 @@
 #include <string.h>
 
 #define WAIT_MS 2000
+// Windows tries a refused connection several times before it gives up.
+#define REFUSED_WAIT_MS 5000
 
 // Waits until the socket has something to read.
 static bool wait_read(NetSocket socket, int timeout_ms)
 {
     NetWaitItem item = {.socket = socket, .want_read = true};
     return net_wait(&item, 1, timeout_ms) && item.can_read;
+}
+
+// Waits until the socket can send, or until connecting is over.
+static bool wait_write(NetSocket socket, int timeout_ms)
+{
+    NetWaitItem item = {.socket = socket, .want_write = true};
+    return net_wait(&item, 1, timeout_ms) && item.can_write;
 }
 
 // The address that reaches this socket from the same device, for example 127.0.0.1:40000.
@@ -73,11 +82,108 @@ static void test_udp_nobody_there(void)
     net_close(a);
 }
 
+// Two connected sockets on this device.
+typedef struct {
+    NetSocket listener;
+    NetSocket a;
+    NetSocket b;
+} TcpPair;
+
+static TcpPair connect_pair(void)
+{
+    TcpPair pair;
+    NetAddress from;
+    CHECK(net_tcp_listen(0, &pair.listener));
+    CHECK(net_tcp_accept(pair.listener, &pair.b, &from) == NET_AGAIN);
+
+    CHECK(net_tcp_connect(loopback_address(pair.listener), &pair.a));
+    CHECK(wait_write(pair.a, WAIT_MS));
+    CHECK(net_tcp_connect_result(pair.a) == NET_OK);
+    CHECK(wait_read(pair.listener, WAIT_MS));
+    CHECK(net_tcp_accept(pair.listener, &pair.b, &from) == NET_OK);
+    CHECK(from.ip == NET_IP_LOOPBACK);
+    return pair;
+}
+
+// More data than the system buffers hold, so it needs several sends and receives.
+static void test_tcp_arrives(void)
+{
+    enum { SIZE = 16 * 1024 * 1024 };
+    unsigned char *sent = malloc(SIZE);
+    unsigned char *received = calloc(1, SIZE);
+    CHECK(sent != NULL && received != NULL);
+    for (size_t i = 0; i < SIZE; i++) {
+        sent[i] = (unsigned char)(i * 31 >> 3);
+    }
+
+    TcpPair pair = connect_pair();
+    NetOutput output = {.data = sent, .size = SIZE};
+    NetInput input = {.data = received, .size = SIZE};
+    CHECK(net_tcp_receive(pair.b, &input) == NET_AGAIN);
+    while (input.received < input.size) {
+        NetResult result = net_tcp_send(pair.a, &output);
+        CHECK(result == NET_OK || result == NET_AGAIN);
+        CHECK(wait_read(pair.b, WAIT_MS));
+        CHECK(net_tcp_receive(pair.b, &input) == NET_OK);
+    }
+    CHECK(output.sent == output.size);
+    CHECK(memcmp(sent, received, SIZE) == 0);
+
+    // A full input is not a closed link.
+    CHECK(net_tcp_receive(pair.b, &input) == NET_OK);
+
+    net_close(pair.a);
+    net_close(pair.b);
+    net_close(pair.listener);
+    free(sent);
+    free(received);
+}
+
+// Both receiving and sending must report a closed link, not end the program.
+static void test_tcp_closed(void)
+{
+    TcpPair pair = connect_pair();
+    net_close(pair.a);
+
+    char byte;
+    NetInput input = {.data = &byte, .size = 1};
+    CHECK(wait_read(pair.b, WAIT_MS));
+    CHECK(net_tcp_receive(pair.b, &input) == NET_CLOSED);
+
+    NetResult result = NET_OK;
+    for (int i = 0; i < 100 && result == NET_OK; i++) {
+        NetOutput output = {.data = "x", .size = 1};
+        result = net_tcp_send(pair.b, &output);
+        wait_read(pair.b, 10);
+    }
+    CHECK(result == NET_CLOSED);
+    net_close(pair.b);
+    net_close(pair.listener);
+}
+
+static void test_tcp_ports(void)
+{
+    NetSocket listener, other;
+    CHECK(net_tcp_listen(0, &listener));
+    NetAddress address = loopback_address(listener);
+    CHECK(!net_tcp_listen(address.port, &other));
+
+    // Nobody listens there any more.
+    net_close(listener);
+    CHECK(net_tcp_connect(address, &other));
+    CHECK(wait_write(other, REFUSED_WAIT_MS));
+    CHECK(net_tcp_connect_result(other) == NET_ERROR);
+    net_close(other);
+}
+
 int main(void)
 {
     CHECK(net_start());
     test_udp_arrives();
     test_udp_nobody_there();
+    test_tcp_arrives();
+    test_tcp_closed();
+    test_tcp_ports();
     net_stop();
     return 0;
 }

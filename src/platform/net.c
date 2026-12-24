@@ -16,8 +16,14 @@ typedef int IoResult;
 #define close_socket   closesocket
 #define last_error()   WSAGetLastError()
 #define ERR_AGAIN      WSAEWOULDBLOCK
+#define ERR_CONNECTING WSAEWOULDBLOCK
 #define ERR_RESET      WSAECONNRESET
+#define ERR_ABORTED    WSAECONNABORTED
+#define ERR_PIPE       WSAESHUTDOWN
 #define ERR_TOO_LONG   WSAEMSGSIZE
+#define SEND_FLAGS     0
+// On Windows, SO_REUSEADDR would let another program take over our port.
+#define LISTEN_OPTION  SO_EXCLUSIVEADDRUSE
 #else
 #include <errno.h>
 #include <fcntl.h>
@@ -34,9 +40,25 @@ typedef ssize_t IoResult;
 #define close_socket   close
 #define last_error()   errno
 #define ERR_AGAIN      EAGAIN
+#define ERR_CONNECTING EINPROGRESS
 #define ERR_RESET      ECONNRESET
+#define ERR_ABORTED    ECONNABORTED
+#define ERR_PIPE       EPIPE
 #define ERR_TOO_LONG   EMSGSIZE
+// Without this, sending on a closed link ends the whole program.
+#define SEND_FLAGS     MSG_NOSIGNAL
+// Lets the app restart at once on the same port.
+#define LISTEN_OPTION  SO_REUSEADDR
 #endif
+
+// Winsock takes sizes as int, so one TCP call moves at most this many bytes.
+#define IO_MAX ((size_t)1 << 30)
+
+// Limits a size to IO_MAX and turns it into the type the system wants.
+static IoSize io_size(size_t size)
+{
+    return (IoSize)(size < IO_MAX ? size : IO_MAX);
+}
 
 // Turns our socket type into the system's own.
 static RawSocket raw(NetSocket socket)
@@ -67,7 +89,7 @@ static NetResult result_of(int error)
     if (error == ERR_AGAIN) {
         return NET_AGAIN;
     }
-    if (error == ERR_RESET) {
+    if (error == ERR_RESET || error == ERR_ABORTED || error == ERR_PIPE) {
         return NET_CLOSED;
     }
     return NET_ERROR;
@@ -137,6 +159,17 @@ bool net_udp_open(uint16_t port, NetSocket *out)
     return finish_open(fd, ok, out);
 }
 
+bool net_tcp_listen(uint16_t port, NetSocket *out)
+{
+    RawSocket fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd == BAD_SOCKET) {
+        return false;
+    }
+    bool ok = set_nonblocking(fd) && set_option(fd, LISTEN_OPTION) && bind_port(fd, port) &&
+              listen(fd, SOMAXCONN) == 0;
+    return finish_open(fd, ok, out);
+}
+
 bool net_local_address(NetSocket socket, NetAddress *out)
 {
     struct sockaddr_in address;
@@ -182,6 +215,76 @@ NetResult net_udp_receive(NetSocket socket, NetDatagram *out)
     out->address = from_sockaddr(&address);
     out->size = error == ERR_TOO_LONG ? sizeof out->data : (size_t)count;
     return NET_OK;
+}
+
+NetResult net_tcp_accept(NetSocket listener, NetSocket *out, NetAddress *from)
+{
+    struct sockaddr_in address;
+    socklen_t length = sizeof address;
+    RawSocket fd = accept(raw(listener), (struct sockaddr *)&address, &length);
+    if (fd == BAD_SOCKET) {
+        NetResult result = result_of(last_error());
+        // The caller gave up before we accepted. The listener still works.
+        return result == NET_CLOSED ? NET_AGAIN : result;
+    }
+    *from = from_sockaddr(&address);
+    return finish_open(fd, set_nonblocking(fd), out) ? NET_OK : NET_ERROR;
+}
+
+bool net_tcp_connect(NetAddress to, NetSocket *out)
+{
+    RawSocket fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd == BAD_SOCKET) {
+        return false;
+    }
+    struct sockaddr_in address = to_sockaddr(to);
+    bool ok = set_nonblocking(fd) &&
+              (connect(fd, (struct sockaddr *)&address, sizeof address) == 0 ||
+               last_error() == ERR_CONNECTING);
+    return finish_open(fd, ok, out);
+}
+
+NetResult net_tcp_connect_result(NetSocket socket)
+{
+    int error = 0;
+    socklen_t length = sizeof error;
+    if (getsockopt(raw(socket), SOL_SOCKET, SO_ERROR, (char *)&error, &length) != 0 ||
+        error != 0) {
+        return NET_ERROR;
+    }
+    struct sockaddr_in address;
+    length = sizeof address;
+    bool connected = getpeername(raw(socket), (struct sockaddr *)&address, &length) == 0;
+    return connected ? NET_OK : NET_AGAIN;
+}
+
+NetResult net_tcp_send(NetSocket socket, NetOutput *output)
+{
+    if (output->sent >= output->size) {
+        return NET_OK;
+    }
+    const char *rest = (const char *)output->data + output->sent;
+    IoResult count = send(raw(socket), rest, io_size(output->size - output->sent), SEND_FLAGS);
+    if (count < 0) {
+        return result_of(last_error());
+    }
+    output->sent += (size_t)count;
+    return NET_OK;
+}
+
+NetResult net_tcp_receive(NetSocket socket, NetInput *input)
+{
+    // Without room, recv returns 0, which would look like a closed link.
+    if (input->received >= input->size) {
+        return NET_OK;
+    }
+    char *room = (char *)input->data + input->received;
+    IoResult count = recv(raw(socket), room, io_size(input->size - input->received), 0);
+    if (count < 0) {
+        return result_of(last_error());
+    }
+    input->received += (size_t)count;
+    return count == 0 ? NET_CLOSED : NET_OK;
 }
 
 // Turns what the caller wants to wait for into the system's own type.
