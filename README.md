@@ -27,8 +27,10 @@ The commands are the same on both systems.
 | --------------------------- | ---------------------------------------------------------- |
 | `make build`                | Builds for the system you are on                           |
 | `make run`                  | Builds if needed, then starts the app                      |
+| `make test`                 | Builds and runs the tests                                  |
 | `make clean`                | Deletes everything that was built                          |
 | `make build TARGET=windows` | Builds the Windows app on Linux (needs MinGW-w64 and LLVM) |
+| `make test TARGET=windows`  | Runs the Windows tests on Linux (also needs Wine)          |
 
 On Linux, the app supports Wayland and X11. To leave one out, run `make clean`, then
 `make build X11=FALSE` or `make build WAYLAND=FALSE`.

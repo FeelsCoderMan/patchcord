@@ -17,7 +17,15 @@ CC     := clang
 # -isystem hides warnings from raylib's header, not from our code.
 CFLAGS := -std=c17 -O2 -g -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror \
           -isystem $(RAYLIB_DIR)/src
-SRC    := $(wildcard src/*.c)
+
+# Files ending in _linux.c or _windows.c are built only for that system.
+PLATFORM_SRC := $(filter-out %_linux.c %_windows.c,$(wildcard src/platform/*.c)) \
+                $(wildcard src/platform/*_$(TARGET).c)
+SRC          := $(wildcard src/*.c) $(PLATFORM_SRC)
+HEADERS      := $(wildcard src/*.h src/platform/*.h tests/*.h)
+
+# Every tests/test_*.c is a program of its own.
+TEST_DIR := $(BUILD_DIR)/tests
 
 ifeq ($(TARGET),linux)
     # The app supports both and picks the right one when it starts.
@@ -25,11 +33,15 @@ ifeq ($(TARGET),linux)
     X11     ?= TRUE
 
     APP          := $(BUILD_DIR)/patchcord
-    LDFLAGS      := -lX11 -lm
+    # Shows the POSIX functions, which -std=c17 hides.
+    CFLAGS       += -D_DEFAULT_SOURCE
+    APP_LDFLAGS  := -lX11 -lm
     RAYLIB_FLAGS := PLATFORM_OS=LINUX GLFW_LINUX_ENABLE_WAYLAND=$(WAYLAND) GLFW_LINUX_ENABLE_X11=$(X11)
 else ifeq ($(TARGET),windows)
     APP          := $(BUILD_DIR)/patchcord.exe
-    LDFLAGS      := -fuse-ld=lld -mwindows -lopengl32 -lgdi32 -lwinmm
+    EXE          := .exe
+    LDFLAGS      := -fuse-ld=lld -lshell32 -lole32 -luuid
+    APP_LDFLAGS  := -mwindows -lopengl32 -lgdi32 -lwinmm
     RAYLIB_FLAGS := PLATFORM_OS=WINDOWS AR=llvm-ar
 
     ifeq ($(HOST),linux)
@@ -43,18 +55,30 @@ else
     $(error TARGET must be linux or windows, not "$(TARGET)")
 endif
 
-.PHONY: build run clean
+TESTS := $(patsubst tests/%.c,$(TEST_DIR)/%$(EXE),$(wildcard tests/test_*.c))
+
+.PHONY: build run test clean
 
 build: $(APP)
 
 run: build
 	$(RUNNER) ./$(APP)
 
+# Tests run inside their build folder, so the files they make stay out of the project.
+test: $(TESTS)
+	@cd $(TEST_DIR) && for test in $(notdir $(TESTS)); do \
+		$(RUNNER) ./$$test || exit 1; echo "passed: $$test"; \
+	done
+
 clean:
 	rm -rf build
 
-$(APP): $(SRC) $(RAYLIB_LIB)
-	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+$(APP): $(SRC) $(RAYLIB_LIB) $(HEADERS)
+	$(CC) $(CFLAGS) $(SRC) $(RAYLIB_LIB) -o $@ $(LDFLAGS) $(APP_LDFLAGS)
+
+$(TEST_DIR)/%$(EXE): tests/%.c $(PLATFORM_SRC) $(HEADERS)
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) -Isrc $< $(PLATFORM_SRC) -o $@ $(LDFLAGS)
 
 $(RAYLIB_LIB): $(RAYLIB_ARCHIVE)
 	mkdir -p $(RAYLIB_DIR)

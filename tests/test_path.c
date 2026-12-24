@@ -1,0 +1,100 @@
+#include "check.h"
+#include "platform/path.h"
+
+#include <string.h>
+
+// A check mark, which is in no old Windows character set.
+#define UNICODE_NAME "file-\u2713.txt"
+
+// The Makefile runs the tests inside the build folder, so files made here stay there.
+static void write_file(const char *path, const char *text)
+{
+    FILE *file = path_open(path, "wb");
+    CHECK(file != NULL);
+    CHECK(fputs(text, file) >= 0);
+    CHECK(fclose(file) == 0);
+}
+
+static void test_open(void)
+{
+    char text[8] = {0};
+    write_file(UNICODE_NAME, "hello");
+    FILE *file = path_open(UNICODE_NAME, "rb");
+    CHECK(file != NULL);
+    CHECK(fread(text, 1, sizeof text, file) == 5 && strcmp(text, "hello") == 0);
+    fclose(file);
+    CHECK(path_open("missing/file.txt", "rb") == NULL);
+}
+
+#ifdef __linux__
+#include <errno.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static void make_folder(const char *path)
+{
+    CHECK(mkdir(path, 0700) == 0 || errno == EEXIST);
+}
+
+// Makes the current folder the user's home.
+static void use_test_home(void)
+{
+    Path home;
+    CHECK(getcwd(home.text, sizeof home.text) != NULL);
+    CHECK(setenv("HOME", home.text, 1) == 0);
+    CHECK(setenv("XDG_CONFIG_HOME", home.text, 1) == 0);
+}
+
+// The expected folder is inside the test home. NULL means that none may be found.
+static void check_downloads(const char *user_dirs, const char *expected)
+{
+    write_file("user-dirs.dirs", user_dirs);
+    Path found;
+    CHECK(path_downloads(&found) == (expected != NULL));
+    if (expected != NULL) {
+        Path full;
+        snprintf(full.text, sizeof full.text, "%s/%s", getenv("HOME"), expected);
+        CHECK(strcmp(found.text, full.text) == 0);
+    }
+}
+
+static void test_downloads(void)
+{
+    use_test_home();
+    make_folder("Incoming");
+    rmdir("Downloads");
+
+    // Without ~/Downloads, only an existing folder from user-dirs.dirs counts.
+    check_downloads("# comment\nXDG_DOWNLOAD_DIR=\"$HOME/Incoming\"\n", "Incoming");
+    check_downloads("XDG_DOWNLOAD_DIR=\"$HOME/Missing\"\n", NULL);
+    check_downloads("XDG_DOWNLOAD_DIR=\"$HOME/user-dirs.dirs\"\n", NULL);
+    check_downloads("", NULL);
+
+    // With it, ~/Downloads replaces a folder that is missing or badly written.
+    make_folder("Downloads");
+    check_downloads("XDG_DOWNLOAD_DIR=\"$HOME/Incoming\"\n", "Incoming");
+    check_downloads("XDG_DOWNLOAD_DIR=\"$HOME/Missing\"\n", "Downloads");
+    check_downloads("XDG_DOWNLOAD_DIR=\"$HOME/\"\n", "Downloads");
+    check_downloads("XDG_DOWNLOAD_DIR=\"\n", "Downloads");
+    check_downloads("", "Downloads");
+
+    Path line;
+    snprintf(line.text, sizeof line.text, "XDG_DOWNLOAD_DIR=\"%.2000s/Incoming\"\n",
+             getenv("HOME"));
+    check_downloads(line.text, "Incoming");
+}
+#else
+static void test_downloads(void)
+{
+    Path path;
+    CHECK(path_downloads(&path));
+    CHECK(strlen(path.text) > 1);
+}
+#endif
+
+int main(void)
+{
+    test_open();
+    test_downloads();
+    return 0;
+}
