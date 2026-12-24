@@ -40,7 +40,8 @@ ifeq ($(TARGET),linux)
 else ifeq ($(TARGET),windows)
     APP          := $(BUILD_DIR)/patchcord.exe
     EXE          := .exe
-    LDFLAGS      := -fuse-ld=lld -lws2_32 -lshell32 -lole32 -luuid
+    # winpthread goes into the app itself, so it needs no DLL next to it.
+    LDFLAGS      := -fuse-ld=lld -l:libwinpthread.a -lws2_32 -lshell32 -lole32 -luuid
     APP_LDFLAGS  := -mwindows -lopengl32 -lgdi32 -lwinmm
     RAYLIB_FLAGS := PLATFORM_OS=WINDOWS AR=llvm-ar
 
