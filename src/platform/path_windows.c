@@ -68,3 +68,23 @@ const char *path_file_name(const char *path)
     }
     return name;
 }
+
+PathResult path_rename_new(const char *from, const char *to)
+{
+    WideText wide_from;
+    WideText wide_to;
+    if (!to_wide(&wide_from, from) || !to_wide(&wide_to, to)) {
+        return PATH_ERROR;
+    }
+    if (MoveFileExW(wide_from.text, wide_to.text, 0)) {
+        return PATH_OK;
+    }
+    DWORD error = GetLastError();
+    return error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS ? PATH_EXISTS : PATH_ERROR;
+}
+
+bool path_remove(const char *path)
+{
+    WideText wide_path;
+    return to_wide(&wide_path, path) && DeleteFileW(wide_path.text);
+}

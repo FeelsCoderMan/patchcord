@@ -12,10 +12,20 @@ typedef struct {
     char text[PATH_SIZE];
 } Path;
 
+typedef enum {
+    PATH_OK,
+    PATH_EXISTS, // Something with this name is already there.
+    PATH_ERROR,
+} PathResult;
+
+// Joins a folder and a name: "/home/me" and "a.txt" give "/home/me/a.txt". False if too long.
+bool path_join(Path *out, const char *folder, const char *name);
+
 // The user's Downloads folder, without a slash at the end. False if no such folder exists.
 bool path_downloads(Path *out);
 
-// Like fopen, but also opens names such as "résumé.txt" on Windows.
+// Like fopen, but also opens names such as "résumé.txt" on Windows. The mode "wbx" makes a new
+// file and fails if the name is taken.
 FILE *path_open(const char *path, const char *mode);
 
 // Gets the size of a file in bytes. False if it does not exist or is not a normal file.
@@ -23,3 +33,9 @@ bool path_file_size(const char *path, uint64_t *out);
 
 // Returns the part after the last folder: "/home/me/a.txt" gives "a.txt".
 const char *path_file_name(const char *path);
+
+// Renames a file inside its folder. Never replaces another file.
+PathResult path_rename_new(const char *from, const char *to);
+
+// Deletes a file. False if that is not possible.
+bool path_remove(const char *path);
