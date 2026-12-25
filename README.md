@@ -7,11 +7,11 @@ simple UI, to send files and share your screen without using the internet.
 
 ## Requirements
 
-**Fedora 44:** clang 22, lld 22 and GNU Make 4.4. `make lint` and `make format` also need
-`clang-tools-extra`.
+**Fedora 44:** clang 22, lld 22, GNU Make 4.4, NASM and Perl. `make lint` and `make format` also
+need `clang-tools-extra`.
 
 **Windows:** [MSYS2](https://www.msys2.org/). In its CLANG64 terminal, run
-`pacman -S make mingw-w64-clang-x86_64-clang`
+`pacman -S make perl diffutils mingw-w64-clang-x86_64-clang mingw-w64-clang-x86_64-nasm`
 
 ## Quick Start
 

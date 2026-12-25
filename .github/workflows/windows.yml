@@ -27,7 +27,7 @@ jobs:
         with:
           msystem: CLANG64
           update: true
-          install: make mingw-w64-clang-x86_64-clang
+          install: make perl diffutils mingw-w64-clang-x86_64-clang mingw-w64-clang-x86_64-nasm
       - run: make build
       - run: make test
       - name: Collect the app and the licenses
@@ -37,6 +37,7 @@ jobs:
           cp assets/NotoSans-OFL.txt patchcord/licenses/
           cp build/windows/raylib/LICENSE patchcord/licenses/raylib.txt
           cp build/windows/libsodium/source/LICENSE patchcord/licenses/libsodium.txt
+          cat build/windows/libvpx/{LICENSE,PATENTS} > patchcord/licenses/libvpx.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: patchcord-windows

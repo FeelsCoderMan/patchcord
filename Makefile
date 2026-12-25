@@ -27,10 +27,24 @@ SODIUM_URL     := https://github.com/jedisct1/libsodium/releases/download/1.0.23
 SODIUM_SHA256  := 7a43b97568d3a6b6dbfe1ccef8f13a7a0a04d8ec06499c0353014d5bfe47adf4
 SODIUM_FLAGS   := --disable-shared --enable-static --disable-dependency-tracking
 
+VPX_DIR        := $(BUILD_DIR)/libvpx
+VPX_LIB        := $(VPX_DIR)/libvpx.a
+VPX_ARCHIVE    := build/libvpx.tar.gz
+VPX_URL        := https://github.com/webmproject/libvpx/archive/refs/tags/v1.17.0.tar.gz
+VPX_SHA256     := 1020f184046187baa2985dbde38e0691f49c44088bca7a1842b0236c6081dc0a
+# Only VP8, and only the library.
+VPX_FLAGS      := --as=nasm --disable-vp9 --disable-examples --disable-tools --disable-docs \
+                  --disable-unit-tests --disable-webm-io --disable-libyuv
+
+# What the app and the tests link with. Only the app also needs raylib.
+CORE_LIBS := $(SODIUM_LIB) $(VPX_LIB)
+LIBS      := $(RAYLIB_LIB) $(CORE_LIBS)
+
 CC     := clang
 # -isystem hides warnings from library headers, not from our code.
 CFLAGS := -std=c17 -O2 -g -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror \
-          -Isrc -isystem $(RAYLIB_DIR)/src -isystem $(SODIUM_DIR)/include -DSODIUM_STATIC
+          -Isrc -isystem $(RAYLIB_DIR)/src -isystem $(SODIUM_DIR)/include -DSODIUM_STATIC \
+          -isystem $(VPX_DIR)
 # Paths in #embed start at the project folder.
 CFLAGS += --embed-dir=.
 
@@ -66,7 +80,9 @@ ifeq ($(TARGET),linux)
     APP          := $(BUILD_DIR)/patchcord
     # Shows the POSIX functions, which -std=c17 hides.
     CFLAGS       += -D_DEFAULT_SOURCE
-    APP_LDFLAGS  := -lX11 -lm
+    LDFLAGS      := -lm
+    APP_LDFLAGS  := -lX11
+    VPX_FLAGS    += --target=x86_64-linux-gcc
     RAYLIB_FLAGS := PLATFORM_OS=LINUX GLFW_LINUX_ENABLE_WAYLAND=$(WAYLAND) GLFW_LINUX_ENABLE_X11=$(X11)
 else ifeq ($(TARGET),windows)
     APP          := $(BUILD_DIR)/patchcord.exe
@@ -75,6 +91,7 @@ else ifeq ($(TARGET),windows)
     LDFLAGS      := -fuse-ld=lld -l:libwinpthread.a -lws2_32 -lshell32 -lole32 -luuid
     APP_LDFLAGS  := -mwindows -lopengl32 -lgdi32 -lwinmm
     RAYLIB_FLAGS := PLATFORM_OS=WINDOWS AR=llvm-ar
+    VPX_FLAGS    += --target=x86_64-win64-gcc
 
     ifeq ($(HOST),linux)
         # Tell clang where Fedora keeps the Windows headers and libraries.
@@ -84,6 +101,7 @@ else ifeq ($(TARGET),windows)
         RUNNER  := wine
 
         SODIUM_FLAGS += --host=$(MINGW) AR=llvm-ar RANLIB=llvm-ranlib LDFLAGS="$(LDFLAGS)"
+        VPX_ENV      := AR=llvm-ar NM=llvm-nm STRIP=llvm-strip LDFLAGS="$(LDFLAGS)"
     endif
 else
     $(error TARGET must be linux or windows, not "$(TARGET)")
@@ -108,7 +126,7 @@ test: $(TESTS)
 	done
 
 # Builds the tests again in their own folder. The libraries come first, without these flags.
-sanitize: $(RAYLIB_LIB) $(SODIUM_LIB)
+sanitize: $(LIBS)
 ifneq ($(TARGET),linux)
 	$(error make sanitize works only on Linux)
 endif
@@ -116,7 +134,7 @@ endif
 		CFLAGS="$(CFLAGS) $(SANITIZE_FLAGS)"
 
 # The settings are in .clang-tidy and .clang-format. The libraries are needed for their headers.
-lint: $(RAYLIB_LIB) $(SODIUM_LIB)
+lint: $(LIBS)
 	clang-format --dry-run --Werror $(ALL_FILES)
 	clang-tidy --quiet $(SRC) $(wildcard tests/*.c) -- $(filter-out clang,$(CC)) $(CFLAGS)
 
@@ -130,11 +148,11 @@ clean:
 clean-all:
 	rm -rf build
 
-$(APP): $(OBJ) $(RAYLIB_LIB) $(SODIUM_LIB)
-	$(CC) $(CFLAGS) $(OBJ) $(RAYLIB_LIB) $(SODIUM_LIB) -o $@ $(LDFLAGS) $(APP_LDFLAGS)
+$(APP): $(OBJ) $(LIBS)
+	$(CC) $(CFLAGS) $(OBJ) $(LIBS) -o $@ $(LDFLAGS) $(APP_LDFLAGS)
 
 # The libraries come first, because their headers are needed.
-$(OBJ_DIR)/%.o: src/%.c Makefile | $(RAYLIB_LIB) $(SODIUM_LIB)
+$(OBJ_DIR)/%.o: src/%.c Makefile | $(LIBS)
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
@@ -143,9 +161,9 @@ $(OBJ_DIR)/ui/text.o: $(FONT)
 # Written by -MMD: the headers that each file includes.
 -include $(OBJ:.o=.d)
 
-$(TEST_DIR)/%$(EXE): tests/%.c $(CORE_OBJ) $(SODIUM_LIB) $(HEADERS)
+$(TEST_DIR)/%$(EXE): tests/%.c $(CORE_OBJ) $(CORE_LIBS) $(HEADERS)
 	mkdir -p $(@D)
-	$(CC) $(CFLAGS) $< $(CORE_OBJ) $(SODIUM_LIB) -o $@ $(LDFLAGS)
+	$(CC) $(CFLAGS) $< $(CORE_OBJ) $(CORE_LIBS) -o $@ $(LDFLAGS)
 
 $(RAYLIB_LIB): $(RAYLIB_ARCHIVE)
 	mkdir -p $(RAYLIB_DIR)
@@ -158,11 +176,21 @@ $(SODIUM_LIB): $(SODIUM_ARCHIVE)
 	cd $(SODIUM_DIR)/source && ./configure CC="$(CC)" --prefix="$(abspath $(SODIUM_DIR))" $(SODIUM_FLAGS)
 	$(MAKE) -C $(SODIUM_DIR)/source install
 
+# Without LD it links with gcc. Only libvpx.a, because the rest needs a C++ compiler.
+$(VPX_LIB): $(VPX_ARCHIVE)
+	mkdir -p $(VPX_DIR)
+	tar xzf $< -C $(VPX_DIR) --strip-components=1
+	cd $(VPX_DIR) && CC="$(CC)" LD="$(CC)" $(VPX_ENV) ./configure $(VPX_FLAGS)
+	$(MAKE) -C $(VPX_DIR) libvpx.a
+
 $(RAYLIB_ARCHIVE):
 	$(call download,$(RAYLIB_URL),$(RAYLIB_SHA256))
 
 $(SODIUM_ARCHIVE):
 	$(call download,$(SODIUM_URL),$(SODIUM_SHA256))
+
+$(VPX_ARCHIVE):
+	$(call download,$(VPX_URL),$(VPX_SHA256))
 
 # Downloads the URL $(1). The hash $(2) makes sure we always get exactly the same source.
 define download
