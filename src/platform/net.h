@@ -65,6 +65,10 @@ NetIpText net_ip_to_text(uint32_t ip);
 // Gets the name of this computer, for example "fedora". False if it does not fit.
 bool net_computer_name(char *out, size_t size);
 
+// Lists the broadcast address of each network this computer is on: "192.168.1.255". Sending to
+// NET_IP_BROADCAST uses only one network on Windows, which can be a VPN. Returns the count.
+size_t net_broadcast_ips(uint32_t *out, size_t max);
+
 // Prepares the system's network library. Call it once before anything else here.
 bool net_start(void);
 

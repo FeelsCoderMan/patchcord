@@ -97,6 +97,21 @@ static void test_codes(void)
     stop_pair(pair);
 }
 
+// The user typed the address of the desktop. Its name comes with the connection.
+static void test_typed_address(void)
+{
+    Pair *pair = start_pair();
+    connector_request(&pair->laptop, &(Device){.address = pair->desktop.self.address});
+    run_until(pair, CONNECTOR_SHOWING_CODE, CONNECTOR_ASKING);
+    connector_try_code(&pair->desktop, pair->laptop.status.code.digits);
+    run_until(pair, CONNECTOR_CONNECTED, CONNECTOR_CONNECTED);
+    const Device *other = &pair->laptop.status.other;
+    CHECK(other->id == DESKTOP.id && strcmp(other->name, DESKTOP.name) == 0);
+    CHECK(other->address.port == pair->desktop.self.address.port);
+    CHECK(pair->desktop.status.other.id == LAPTOP.id);
+    stop_pair(pair);
+}
+
 static void test_reject_and_cancel(void)
 {
     Pair *pair = start_pair();
@@ -163,6 +178,7 @@ int main(void)
 {
     CHECK(net_start());
     test_codes();
+    test_typed_address();
     test_reject_and_cancel();
     test_other_devices();
     net_stop();

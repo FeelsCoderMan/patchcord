@@ -15,6 +15,7 @@
 #define FOUND_MAX    64
 // The broadcast address and those that the user typed.
 #define TARGETS_MAX  16
+#define NETWORKS_MAX 16
 
 struct Discovery {
     pthread_t thread;
@@ -39,11 +40,17 @@ static void send_message(const Discovery *discovery, DiscoveryMessageKind kind, 
     }
 }
 
-// Sends one message to the broadcast address and every address that the user typed.
+// Sends one message to every network and every address that the user typed.
 static void send_to_targets(const Discovery *discovery, DiscoveryMessageKind kind)
 {
     for (size_t i = 0; i < discovery->target_count; i++) {
         send_message(discovery, kind, discovery->targets[i]);
+    }
+    // Looked up each time, because a cable, Wi-Fi or VPN can come and go.
+    uint32_t networks[NETWORKS_MAX];
+    size_t count = net_broadcast_ips(networks, NETWORKS_MAX);
+    for (size_t i = 0; i < count; i++) {
+        send_message(discovery, kind, (NetAddress){networks[i], discovery->targets[0].port});
     }
 }
 

@@ -89,18 +89,16 @@ static void update_scroll(DeviceScreen *screen, const DeviceList *devices)
     }
 }
 
-// Asks the typed address whether it has Patchcord open.
-static void submit_address(DeviceScreen *screen, Discovery *discovery)
+// Takes the typed address. False if it is not a full one.
+static bool submit_address(DeviceScreen *screen, Device *out)
 {
-    NetAddress address = {.port = DISCOVERY_PORT};
-    if (!net_ip_from_text(screen->typed.text, &address.ip)) {
+    *out = (Device){.address = {.port = DISCOVERY_PORT}};
+    if (!net_ip_from_text(screen->typed.text, &out->address.ip)) {
         screen->hint = "That is not a full address. Example: 192.168.1.20";
-        return;
+        return false;
     }
-    bool added = discovery_add(discovery, address);
-    screen->hint = added ? "Asking. It appears above if Patchcord is open on it."
-                         : "Too many addresses at once. Try again.";
     screen->typed = (NetIpText){0};
+    return true;
 }
 
 // At the top right, next to the title.
@@ -111,21 +109,25 @@ static Button connect_button(void)
     return button;
 }
 
-bool device_screen_update(DeviceScreen *screen, DeviceList *devices, Discovery *discovery)
+bool device_screen_update(DeviceScreen *screen, DeviceList *devices, Device *out)
 {
     update_selection(screen, devices);
     update_scroll(screen, devices);
     if (text_field_edit(screen->typed.text, sizeof screen->typed.text, "0123456789.")) {
         screen->hint = NULL;
     }
-    bool selected = device_list_selected(devices) < devices->count;
+    size_t place = device_list_selected(devices);
+    bool selected = place < devices->count;
+    if (selected) {
+        *out = devices->items[place].device;
+    }
     Button button = connect_button();
     if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
         // A typed address goes first, because the user is busy with it.
         if (screen->typed.text[0] == '\0') {
             return selected;
         }
-        submit_address(screen, discovery);
+        return submit_address(screen, out);
     }
     return selected && button_clicked(&button);
 }
@@ -179,8 +181,8 @@ static void draw_devices(const DeviceScreen *screen, const DeviceList *devices)
 static void draw_address(const DeviceScreen *screen)
 {
     int y = GetScreenHeight() - MARGIN - FIELD_HEIGHT;
-    text_draw("Not listed? Type its IP address and press Enter.", MARGIN, y - GAP - TEXT_SIZE,
-              TEXT_SIZE, COLOR_QUIET);
+    text_draw("Not listed? Type its IP address and press Enter to connect.", MARGIN,
+              y - GAP - TEXT_SIZE, TEXT_SIZE, COLOR_QUIET);
     text_field_draw((Rectangle){MARGIN, (float)y, FIELD_WIDTH, FIELD_HEIGHT}, screen->typed.text,
                     TEXT_SIZE);
     if (screen->hint != NULL) {

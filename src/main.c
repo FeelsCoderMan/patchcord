@@ -67,9 +67,11 @@ static void update_screen(App *app)
     }
     file_screen_clear(&app->file_screen);
     if (app->status.state == CONNECTOR_IDLE) {
-        if (device_screen_update(&app->device_screen, &app->devices, app->discovery)) {
-            size_t selected = device_list_selected(&app->devices);
-            connector_thread_request(app->connector, &app->devices.items[selected].device);
+        Device to;
+        if (device_screen_update(&app->device_screen, &app->devices, &to)) {
+            // From now on it also gets asked directly, so it can appear in the list.
+            discovery_add(app->discovery, to.address);
+            connector_thread_request(app->connector, &to);
         }
         return;
     }

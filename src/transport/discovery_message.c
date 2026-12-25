@@ -2,8 +2,9 @@
 
 #include <string.h>
 
-// Raise this when the layout below changes. Other versions are then ignored.
-#define VERSION 1
+// Raise this when the layout below or a message in pairing.c changes. Other versions are then
+// ignored.
+#define VERSION 2
 
 static const char MAGIC[9] = {'P', 'A', 'T', 'C', 'H', 'C', 'O', 'R', 'D'};
 

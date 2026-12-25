@@ -23,8 +23,12 @@ make run
 Open Patchcord on both devices, and each one lists the other. Devices that do not have it
 open are never shown. Select one with the mouse or the arrow keys, then click Connect or
 press Enter. Your device shows a code. Type it on the other device to connect them. If a
-device is missing, type its IP address and press Enter. The firewall of both devices must
-allow UDP and TCP port 47800, and guest Wi-Fi that isolates devices cannot work.
+device is missing, type its IP address and press Enter to connect. The firewall of both devices
+must allow UDP and TCP port 47800, and guest Wi-Fi that isolates devices cannot work.
+
+Some VPNs block everything that a device sends first on the local network. Its Patchcord then
+cannot connect, and others do not list it. Type its IP address on the other device instead, or
+allow the local network in the settings of the VPN. Once connected, both can send files.
 
 To send files, drop them on the window of a connected device and click Send. Type the new
 code on the other device. The files arrive in its Downloads folder and never replace others.

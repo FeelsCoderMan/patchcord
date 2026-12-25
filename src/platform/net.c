@@ -11,23 +11,27 @@ typedef SOCKET RawSocket;
 typedef int IoSize;
 typedef int IoResult;
 
-#define BAD_SOCKET     INVALID_SOCKET
-#define poll           WSAPoll
-#define close_socket   closesocket
-#define last_error()   WSAGetLastError()
-#define ERR_AGAIN      WSAEWOULDBLOCK
-#define ERR_CONNECTING WSAEWOULDBLOCK
-#define ERR_RESET      WSAECONNRESET
-#define ERR_ABORTED    WSAECONNABORTED
-#define ERR_PIPE       WSAESHUTDOWN
-#define ERR_TOO_LONG   WSAEMSGSIZE
-#define SEND_FLAGS     0
+#define BAD_SOCKET        INVALID_SOCKET
+#define poll              WSAPoll
+#define close_socket      closesocket
+#define last_error()      WSAGetLastError()
+#define ERR_AGAIN         WSAEWOULDBLOCK
+#define ERR_CONNECTING    WSAEWOULDBLOCK
+#define ERR_RESET         WSAECONNRESET
+#define ERR_ABORTED       WSAECONNABORTED
+#define ERR_PIPE          WSAESHUTDOWN
+#define ERR_TOO_LONG      WSAEMSGSIZE
+#define SEND_FLAGS        0
 // On Windows, SO_REUSEADDR would let another program take over our port.
-#define LISTEN_OPTION  SO_EXCLUSIVEADDRUSE
+#define LISTEN_OPTION     SO_EXCLUSIVEADDRUSE
+// More addresses than a computer usually has. With even more, Windows lists none.
+#define OWN_ADDRESSES_MAX 64
 #else
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -155,6 +159,77 @@ NetIpText net_ip_to_text(uint32_t ip)
 bool net_computer_name(char *out, size_t size)
 {
     return gethostname(out, (IoSize)size) == 0 && memchr(out, '\0', size) != NULL;
+}
+
+// One IPv4 address of this computer. The mask has a 1 for every bit that names the network.
+typedef struct {
+    uint32_t ip;
+    uint32_t mask;
+    unsigned long flags;
+} OwnAddress;
+
+// Adds the broadcast address of a network, unless it has none or is on the list already.
+static size_t add_broadcast(uint32_t *out, size_t count, OwnAddress own)
+{
+    uint32_t ip = own.ip | ~own.mask;
+    // Without room for other devices, as in many VPNs, the result is no broadcast address.
+    bool has_broadcast = (own.flags & IFF_UP) != 0 && (own.flags & IFF_BROADCAST) != 0 &&
+                         ~own.mask > 1;
+    for (size_t i = 0; i < count; i++) {
+        has_broadcast = has_broadcast && out[i] != ip;
+    }
+    if (has_broadcast) {
+        out[count++] = ip;
+    }
+    return count;
+}
+
+size_t net_broadcast_ips(uint32_t *out, size_t max)
+{
+    size_t count = 0;
+#ifdef _WIN32
+    INTERFACE_INFO found[OWN_ADDRESSES_MAX];
+    DWORD size = 0;
+    RawSocket fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd == BAD_SOCKET) {
+        return 0;
+    }
+    if (WSAIoctl(fd, SIO_GET_INTERFACE_LIST, NULL, 0, found, sizeof found, &size, NULL, NULL) !=
+        0) {
+        size = 0;
+    }
+    close_socket(fd);
+    for (size_t i = 0; i < size / sizeof found[0] && count < max; i++) {
+        count = add_broadcast(out, count,
+                              (OwnAddress){
+                                  .ip = from_sockaddr(&found[i].iiAddress.AddressIn).ip,
+                                  .mask = from_sockaddr(&found[i].iiNetmask.AddressIn).ip,
+                                  .flags = found[i].iiFlags,
+                              });
+    }
+#else
+    struct ifaddrs *found;
+    if (getifaddrs(&found) != 0) {
+        return 0;
+    }
+    for (struct ifaddrs *item = found; item != NULL && count < max; item = item->ifa_next) {
+        if (item->ifa_addr != NULL && item->ifa_addr->sa_family == AF_INET &&
+            item->ifa_netmask != NULL) {
+            struct sockaddr_in ip;
+            struct sockaddr_in mask;
+            memcpy(&ip, item->ifa_addr, sizeof ip);
+            memcpy(&mask, item->ifa_netmask, sizeof mask);
+            count = add_broadcast(out, count,
+                                  (OwnAddress){
+                                      .ip = from_sockaddr(&ip).ip,
+                                      .mask = from_sockaddr(&mask).ip,
+                                      .flags = item->ifa_flags,
+                                  });
+        }
+    }
+    freeifaddrs(found);
+#endif
+    return count;
 }
 
 bool net_start(void)

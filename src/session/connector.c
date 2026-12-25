@@ -173,6 +173,10 @@ static void update_pairing(Connector *connector)
     case PAIRING_APPROVED:
         connection_open(&connector->connection, pairing, clock_now_ms());
         connector->status.code = (Code){0};
+        // The address stays, because the responder does not learn it from the request.
+        const Device *other = &connector->connection.other;
+        connector->status.other.id = other->id;
+        memcpy(connector->status.other.name, other->name, sizeof other->name);
         if (!path_downloads(&connector->files.folder)) {
             connector->files.folder.text[0] = '\0'; // Saving fails, but sending works.
         }

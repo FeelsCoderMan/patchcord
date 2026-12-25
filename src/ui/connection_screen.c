@@ -38,9 +38,10 @@ static Words words_for(ConnectorState state)
     case CONNECTOR_CHECKING:
         return (Words){"Checking the code", "", "Cancel"};
     case CONNECTOR_UNREACHABLE:
-        return (Words){"Cannot reach this device",
-                       "Its firewall must allow TCP port 47800, and Patchcord must be open.",
-                       "Back"};
+        return (Words){
+            "Cannot reach this device",
+            "Try it from the other device. A firewall or VPN on one of them may block this.",
+            "Back"};
     case CONNECTOR_REJECTED:
         return (Words){"The other user rejected the request", "", "Back"};
     case CONNECTOR_EXPIRED:
@@ -137,8 +138,11 @@ void connection_screen_draw(const ConnectionScreen *screen, const ConnectorStatu
     Words words = words_for(status->state);
     text_draw(words.headline, MARGIN, HEADLINE_TOP, HEADLINE_SIZE, COLOR_TEXT);
     NetIpText ip = net_ip_to_text(status->other.address.ip);
-    text_draw(TextFormat("%s  (%s)", status->other.name, ip.text), MARGIN, DEVICE_TOP, TEXT_SIZE,
-              COLOR_TEXT);
+    // A device whose address was typed has no name yet.
+    const char *device = status->other.name[0] == '\0'
+                             ? ip.text
+                             : TextFormat("%s  (%s)", status->other.name, ip.text);
+    text_draw(device, MARGIN, DEVICE_TOP, TEXT_SIZE, COLOR_TEXT);
     if (status->state == CONNECTOR_SHOWING_CODE) {
         draw_code(&status->code, now_ms);
     } else if (status->state == CONNECTOR_ASKING) {

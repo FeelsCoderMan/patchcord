@@ -47,7 +47,9 @@ typedef struct {
 typedef struct {
     NetSocket socket;
     Device self;
-    Device other; // The responder learns this from the request, so it leaves it empty.
+    // The responder learns this from the request, so it leaves it empty. The requester sets the
+    // id to 0 if it only knows the address. It then learns the rest when the user types the code.
+    Device other;
 } PairingLink;
 
 // Requester: makes a code to show and sends the request.

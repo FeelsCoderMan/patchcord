@@ -84,6 +84,33 @@ static void test_right_code(void)
     stop(pair);
 }
 
+// The user typed an address, so the requester does not know which device is there.
+static void test_unknown_device(void)
+{
+    static Pair pair;
+    TcpPair sockets = tcp_pair();
+    PairingLink link = {.socket = sockets.a, .self = LAPTOP};
+    CHECK(pairing_request(&pair.requester, &link, &RULES, 0));
+    pairing_respond(&pair.responder, &(PairingLink){.socket = sockets.b, .self = DESKTOP}, 0);
+    run_while(&pair, PAIRING_WAITING, 0);
+    type_wrong_code(&pair);
+    CHECK(pair.responder.state == PAIRING_ASKING && pair.responder.wrong_code);
+    type_code(&pair, pair.requester.code.digits);
+    check_states(&pair, PAIRING_APPROVED);
+    CHECK(pair.requester.other.id == DESKTOP.id);
+    CHECK(strcmp(pair.requester.other.name, "desktop") == 0);
+    stop(&pair);
+
+    // It does not say who it is.
+    Pair *silent = start(DESKTOP);
+    static const ChannelMessage nameless = {.kind = 2, .size = PAIRING_RANDOM_SIZE};
+    CHECK(channel_send(&silent->responder.channel, &nameless) == NET_OK);
+    wait_ready(silent->requester.channel.socket, false);
+    pairing_update(&silent->requester, 0);
+    CHECK(silent->requester.state == PAIRING_FAILED);
+    stop(silent);
+}
+
 static void test_no_tries(void)
 {
     Pair *pair = start(DESKTOP);
@@ -243,6 +270,7 @@ int main(void)
 {
     CHECK(net_start());
     test_right_code();
+    test_unknown_device();
     test_no_tries();
     test_expired();
     test_reject();

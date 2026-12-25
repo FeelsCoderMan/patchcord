@@ -81,6 +81,7 @@ void connector_open(Connector *out, NetSocket listener, const Device *self, cons
 void connector_close(Connector *connector);
 
 // Asks a device for a connection. Does nothing while something else goes on.
+// If only the address is known, the id is 0 and the name is empty.
 void connector_request(Connector *connector, const Device *to);
 
 // Tries the digits that our user typed.

@@ -92,10 +92,28 @@ static void refuse(Pairing *pairing, CodeState reason)
     send_parts(pairing, REFUSED, (CpaceBytes){&byte, 1}, (CpaceBytes){0});
 }
 
+// Requester: reads who the responder is, if only its address was known. Someone who lies here
+// gains nothing without the code.
+static bool learn_other(Pairing *pairing, const ChannelMessage *message)
+{
+    NetDatagram announcement = {.address = pairing->other.address,
+                                .size = message->size - PAIRING_RANDOM_SIZE};
+    memcpy(announcement.data, message->data + PAIRING_RANDOM_SIZE, announcement.size);
+    DiscoveryMessage responder;
+    if (!discovery_message_read(&responder, &announcement)) {
+        return false;
+    }
+    if (pairing->other.id == 0) {
+        pairing->other = responder.device;
+    }
+    return true;
+}
+
 // Requester: a try starts. Uses up one try and answers with a share.
 static bool on_try(Pairing *pairing, const ChannelMessage *message, int64_t now_ms)
 {
-    if (pairing->state != PAIRING_WAITING || message->size != PAIRING_RANDOM_SIZE) {
+    if (pairing->state != PAIRING_WAITING || message->size < PAIRING_RANDOM_SIZE ||
+        !learn_other(pairing, message)) {
         return false;
     }
     if (!code_start_try(&pairing->code, now_ms)) {
@@ -322,8 +340,12 @@ void pairing_respond(Pairing *out, const PairingLink *link, int64_t now_ms)
 
 bool pairing_try_code(Pairing *pairing, const char *digits, int64_t now_ms)
 {
+    // Says who we are in the same way as the request does.
+    DiscoveryMessage self = {DISCOVERY_ANSWER, DISCOVERY_RECEIVER, pairing->self};
+    NetDatagram announcement;
     if (pairing->state != PAIRING_ASKING || strlen(digits) != CODE_LENGTH ||
-        strspn(digits, "0123456789") != CODE_LENGTH || sodium_init() < 0) {
+        strspn(digits, "0123456789") != CODE_LENGTH || sodium_init() < 0 ||
+        !discovery_message_write(&announcement, &self)) {
         return false;
     }
     memcpy(pairing->code.digits, digits, CODE_LENGTH + 1);
@@ -333,7 +355,7 @@ bool pairing_try_code(Pairing *pairing, const char *digits, int64_t now_ms)
     pairing->state = PAIRING_CHECKING;
     pairing->answer_by_ms = now_ms + PAIRING_ANSWER_MS;
     send_parts(pairing, TRY, (CpaceBytes){pairing->session_id, PAIRING_RANDOM_SIZE},
-               (CpaceBytes){0});
+               (CpaceBytes){announcement.data, announcement.size});
     return true;
 }
 
