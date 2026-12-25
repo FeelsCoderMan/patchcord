@@ -13,10 +13,17 @@ RAYLIB_ARCHIVE := build/raylib.tar.gz
 RAYLIB_URL     := https://github.com/raysan5/raylib/archive/refs/tags/6.2.tar.gz
 RAYLIB_SHA256  := df7a13129b1bec9e73a6962efff170beba310ee6eab8f94cd000b7316b4db5ee
 
+SODIUM_DIR     := $(BUILD_DIR)/libsodium
+SODIUM_LIB     := $(SODIUM_DIR)/lib/libsodium.a
+SODIUM_ARCHIVE := build/libsodium.tar.gz
+SODIUM_URL     := https://github.com/jedisct1/libsodium/releases/download/1.0.23-RELEASE/libsodium-1.0.23.tar.gz
+SODIUM_SHA256  := 7a43b97568d3a6b6dbfe1ccef8f13a7a0a04d8ec06499c0353014d5bfe47adf4
+SODIUM_FLAGS   := --disable-shared --enable-static --disable-dependency-tracking
+
 CC     := clang
-# -isystem hides warnings from raylib's header, not from our code.
+# -isystem hides warnings from library headers, not from our code.
 CFLAGS := -std=c17 -O2 -g -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror \
-          -Isrc -isystem $(RAYLIB_DIR)/src
+          -Isrc -isystem $(RAYLIB_DIR)/src -isystem $(SODIUM_DIR)/include -DSODIUM_STATIC
 
 # Everything but the UI, so the tests can use it without raylib.
 CORE_DIRS := src/app src/session src/transport src/platform
@@ -53,6 +60,8 @@ else ifeq ($(TARGET),windows)
         CC      += --target=$(MINGW) --sysroot=/usr/$(MINGW)/sys-root/mingw
         LDFLAGS += -L$(dir $(shell $(MINGW)-gcc -print-libgcc-file-name))
         RUNNER  := wine
+
+        SODIUM_FLAGS += --host=$(MINGW) AR=llvm-ar RANLIB=llvm-ranlib LDFLAGS="$(LDFLAGS)"
     endif
 else
     $(error TARGET must be linux or windows, not "$(TARGET)")
@@ -76,21 +85,34 @@ test: $(TESTS)
 clean:
 	rm -rf build
 
-$(APP): $(SRC) $(RAYLIB_LIB) $(HEADERS)
-	$(CC) $(CFLAGS) $(SRC) $(RAYLIB_LIB) -o $@ $(LDFLAGS) $(APP_LDFLAGS)
+$(APP): $(SRC) $(RAYLIB_LIB) $(SODIUM_LIB) $(HEADERS)
+	$(CC) $(CFLAGS) $(SRC) $(RAYLIB_LIB) $(SODIUM_LIB) -o $@ $(LDFLAGS) $(APP_LDFLAGS)
 
-$(TEST_DIR)/%$(EXE): tests/%.c $(CORE_SRC) $(HEADERS)
+$(TEST_DIR)/%$(EXE): tests/%.c $(CORE_SRC) $(SODIUM_LIB) $(HEADERS)
 	mkdir -p $(@D)
-	$(CC) $(CFLAGS) $< $(CORE_SRC) -o $@ $(LDFLAGS)
+	$(CC) $(CFLAGS) $< $(CORE_SRC) $(SODIUM_LIB) -o $@ $(LDFLAGS)
 
 $(RAYLIB_LIB): $(RAYLIB_ARCHIVE)
 	mkdir -p $(RAYLIB_DIR)
 	tar xzf $< -C $(RAYLIB_DIR) --strip-components=1
 	$(MAKE) -C $(RAYLIB_DIR)/src CC="$(CC)" $(RAYLIB_FLAGS)
 
-# The hash makes sure we always get exactly the same source.
+$(SODIUM_LIB): $(SODIUM_ARCHIVE)
+	mkdir -p $(SODIUM_DIR)/source
+	tar xzf $< -C $(SODIUM_DIR)/source --strip-components=1
+	cd $(SODIUM_DIR)/source && ./configure CC="$(CC)" --prefix="$(abspath $(SODIUM_DIR))" $(SODIUM_FLAGS)
+	$(MAKE) -C $(SODIUM_DIR)/source install
+
 $(RAYLIB_ARCHIVE):
+	$(call download,$(RAYLIB_URL),$(RAYLIB_SHA256))
+
+$(SODIUM_ARCHIVE):
+	$(call download,$(SODIUM_URL),$(SODIUM_SHA256))
+
+# Downloads the URL $(1). The hash $(2) makes sure we always get exactly the same source.
+define download
 	mkdir -p $(@D)
-	curl -sSfL $(RAYLIB_URL) -o $@.tmp
-	echo "$(RAYLIB_SHA256)  $@.tmp" | sha256sum -c -
+	curl -sSfL $(1) -o $@.tmp
+	echo "$(2)  $@.tmp" | sha256sum -c -
 	mv $@.tmp $@
+endef
