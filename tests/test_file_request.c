@@ -81,17 +81,24 @@ static void ask(Pair *pair, Side *from, Side *to, size_t count)
     CHECK(shown->count == count && shown->files[count - 1].size == count - 1);
 }
 
+// Tries digits for the list that the responder has right now.
+static bool try_code(FileRequest *request, const char *digits)
+{
+    FileBatchDigest seen = file_batch_digest(&request->batch);
+    return file_request_try_code(request, digits, &seen);
+}
+
 static void type_wrong_code(Side *from, Side *to)
 {
     char digits[CODE_LENGTH + 1];
     memcpy(digits, from->files.sending.code.digits, sizeof digits);
     digits[0] = digits[0] == '9' ? '0' : (char)(digits[0] + 1);
-    CHECK(file_request_try_code(&to->files.receiving, digits));
+    CHECK(try_code(&to->files.receiving, digits));
 }
 
 static void approve(Pair *pair, Side *from, Side *to)
 {
-    CHECK(file_request_try_code(&to->files.receiving, from->files.sending.code.digits));
+    CHECK(try_code(&to->files.receiving, from->files.sending.code.digits));
     run_until(pair, &to->files.receiving, FILE_REQUEST_APPROVED);
     CHECK(from->files.sending.state == FILE_REQUEST_APPROVED);
 }
@@ -102,7 +109,7 @@ static void test_approve(void)
     Pair *pair = start_pair();
     ask(pair, &pair->a, &pair->b, 20000);
     ask(pair, &pair->b, &pair->a, 1);
-    CHECK(!file_request_try_code(&pair->b.files.receiving, "12345"));
+    CHECK(!try_code(&pair->b.files.receiving, "12345"));
     type_wrong_code(&pair->a, &pair->b);
     run_until(pair, &pair->b.files.receiving, FILE_REQUEST_ASKING);
     CHECK(pair->b.files.receiving.wrong_code);
@@ -124,8 +131,11 @@ static void test_other_list(void)
     // The right code does not approve a list that differs from the one the user saw.
     Pair *pair = start_pair();
     ask(pair, &pair->a, &pair->b, 2);
+    FileBatchDigest seen = file_batch_digest(&pair->b.files.receiving.batch);
     pair->b.files.receiving.batch.files[1].size = 5;
-    CHECK(file_request_try_code(&pair->b.files.receiving, pair->a.files.sending.code.digits));
+    const char *digits = pair->a.files.sending.code.digits;
+    CHECK(!file_request_try_code(&pair->b.files.receiving, digits, &seen));
+    CHECK(try_code(&pair->b.files.receiving, digits));
     run_until(pair, &pair->b.files.receiving, FILE_REQUEST_ASKING);
     CHECK(pair->b.files.receiving.wrong_code);
     stop_pair(pair);
@@ -161,7 +171,7 @@ static void test_endings(void)
 
     // The user rejects just after typing the right code.
     ask(pair, &pair->a, &pair->b, 2);
-    CHECK(file_request_try_code(receiving, sending->code.digits));
+    CHECK(try_code(receiving, sending->code.digits));
     update(&pair->b, 0);
     file_request_end(receiving);
     run_until(pair, sending, FILE_REQUEST_REJECTED);

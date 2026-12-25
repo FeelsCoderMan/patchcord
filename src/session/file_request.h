@@ -25,14 +25,14 @@ typedef enum {
 typedef struct {
     FileRequestState state;
     FileBatch batch;
-    Code code;       // Requester: the code to show. Responder: only the time.
-    bool wrong_code; // Responder: the last code was wrong. The user may try again.
+    Code code;            // Requester: the code to show. Responder: only the time.
+    bool wrong_code;      // Responder: the last code was wrong. The user may try again.
+    unsigned char number; // Differs from the request before. Late answers are told apart by it.
 
     // The rest is only for file_request.c.
     bool is_requester;
     CodeRules rules;
-    unsigned char number; // Tells late answers to an earlier request from new ones.
-    size_t listed;        // Requester: how many files the other device already knows.
+    size_t listed; // Requester: how many files the other device already knows.
     ChannelMessage waiting;
     bool has_waiting; // The message in waiting must still be sent.
 } FileRequest;
@@ -47,9 +47,9 @@ typedef struct {
 // False, and nothing changes, if the list is empty or another request goes on.
 bool file_request_start(FileRequest *request, FileBatch *batch, const CodeRules *rules);
 
-// Responder: tries the digits that the user typed. False if they are not six digits
-// or this is not the moment.
-bool file_request_try_code(FileRequest *request, const char *digits);
+// Responder: tries the digits that the user typed for the list that the user saw. False if they
+// are not six digits, this is not the moment, or another list has arrived since.
+bool file_request_try_code(FileRequest *request, const char *digits, const FileBatchDigest *seen);
 
 // Requester: cancels. Responder: rejects. Does nothing if there is nothing to end.
 void file_request_end(FileRequest *request);

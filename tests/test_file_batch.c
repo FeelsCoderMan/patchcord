@@ -126,6 +126,23 @@ static void test_limits(void)
     file_batch_clear(&batch);
 }
 
+static void test_copy_and_total(void)
+{
+    FileBatch batch = {0};
+    FileBatch copy = {0};
+    CHECK(file_batch_copy(&copy, &batch) && copy.count == 0);
+    CHECK(file_batch_total(&batch) == 0);
+    CHECK(file_batch_add(&batch, &(FileEntry){"a", 5}));
+    CHECK(file_batch_add(&batch, &(FileEntry){"b", 7}));
+    CHECK(file_batch_total(&batch) == 12);
+    CHECK(file_batch_copy(&copy, &batch));
+    CHECK(same(file_batch_digest(&copy), file_batch_digest(&batch)));
+    CHECK(file_batch_add(&copy, &(FileEntry){"c", UINT64_MAX}));
+    CHECK(batch.count == 2 && file_batch_total(&copy) == UINT64_MAX);
+    file_batch_clear(&batch);
+    file_batch_clear(&copy);
+}
+
 int main(void)
 {
     test_names();
@@ -133,5 +150,6 @@ int main(void)
     test_entries();
     test_digest();
     test_limits();
+    test_copy_and_total();
     return 0;
 }

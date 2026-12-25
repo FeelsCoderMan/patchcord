@@ -94,3 +94,19 @@ FILE *path_open(const char *path, const char *mode)
 {
     return fopen(path, mode);
 }
+
+bool path_file_size(const char *path, uint64_t *out)
+{
+    struct stat info;
+    if (stat(path, &info) != 0 || !S_ISREG(info.st_mode)) {
+        return false;
+    }
+    *out = (uint64_t)info.st_size;
+    return true;
+}
+
+const char *path_file_name(const char *path)
+{
+    const char *slash = strrchr(path, '/');
+    return slash == NULL ? path : slash + 1;
+}

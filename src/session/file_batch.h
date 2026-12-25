@@ -34,6 +34,12 @@ bool file_name_clean(char out[FILE_NAME_SIZE], const char *name);
 // Adds a file to the end. False if its name is not clean, the list is full or memory is out.
 bool file_batch_add(FileBatch *batch, const FileEntry *file);
 
+// Copies the whole list to an empty one. False if there is no memory.
+bool file_batch_copy(FileBatch *out, const FileBatch *batch);
+
+// Adds up all sizes. Stops at the largest number instead of starting again at 0.
+uint64_t file_batch_total(const FileBatch *batch);
+
 // Frees the list and makes it empty.
 void file_batch_clear(FileBatch *batch);
 

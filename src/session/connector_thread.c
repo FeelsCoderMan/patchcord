@@ -15,12 +15,18 @@ typedef enum {
     REQUEST,
     TRY_CODE,
     END,
+    SEND_FILES,
+    TRY_FILE_CODE,
+    END_SENDING,
+    END_RECEIVING,
 } CommandKind;
 
 typedef struct {
     CommandKind kind;
     Device to;                    // Only for REQUEST.
-    char digits[CODE_LENGTH + 1]; // Only for TRY_CODE.
+    char digits[CODE_LENGTH + 1]; // Only for TRY_CODE and TRY_FILE_CODE.
+    FileBatch files;              // Only for SEND_FILES, which owns the list.
+    FileBatchDigest seen;         // Only for TRY_FILE_CODE.
 } Command;
 
 struct ConnectorThread {
@@ -28,6 +34,7 @@ struct ConnectorThread {
     atomic_bool stopping;
     MessageQueue *commands; // Command, from the UI to the thread.
     MessageQueue *statuses; // ConnectorStatus, from the thread to the UI.
+    MessageQueue *lists;    // FileBatch, from the thread to the UI, which then owns it.
     Connector connector;    // Only the thread uses it.
 };
 
@@ -45,15 +52,45 @@ static void take_commands(ConnectorThread *thread)
         case END:
             connector_end(&thread->connector);
             break;
+        case SEND_FILES:
+            connector_send_files(&thread->connector, &command.files);
+            file_batch_clear(&command.files); // Still full if it was not possible.
+            break;
+        case TRY_FILE_CODE:
+            connector_try_file_code(&thread->connector, command.digits, &command.seen);
+            break;
+        case END_SENDING:
+            connector_end_sending(&thread->connector);
+            break;
+        case END_RECEIVING:
+            connector_end_receiving(&thread->connector);
+            break;
         }
     }
+}
+
+// Gives the UI its own copy of the list that arrived. False if that must wait.
+static bool report_list(ConnectorThread *thread)
+{
+    Connector *connector = &thread->connector;
+    if (connector->list_arrived) {
+        FileBatch copy = {0};
+        if (!file_batch_copy(&copy, &connector->files.receiving.batch) ||
+            !queue_push(thread->lists, &copy)) {
+            file_batch_clear(&copy);
+            return false;
+        }
+        connector->list_arrived = false;
+    }
+    return true;
 }
 
 // Tells the UI what changed. If the queue is full, the newest status goes in later.
 static void report(ConnectorThread *thread)
 {
     Connector *connector = &thread->connector;
-    if (connector->changed && queue_push(thread->statuses, &connector->status)) {
+    if (connector->changed && report_list(thread) &&
+        queue_push(thread->statuses, &connector->status)) {
         connector->changed = false;
     }
 }
@@ -73,6 +110,16 @@ static void *run(void *argument)
 
 static void free_thread(ConnectorThread *thread)
 {
+    // Lists that nobody took.
+    Command command;
+    while (thread->commands != NULL && queue_try_pop(thread->commands, &command)) {
+        file_batch_clear(&command.files);
+    }
+    FileBatch list;
+    while (thread->lists != NULL && queue_try_pop(thread->lists, &list)) {
+        file_batch_clear(&list);
+    }
+    queue_destroy(thread->lists);
     queue_destroy(thread->commands);
     queue_destroy(thread->statuses);
     free(thread);
@@ -88,7 +135,8 @@ ConnectorThread *connector_thread_start(NetSocket listener, const Device *self,
     connector_open(&thread->connector, listener, self, rules);
     thread->commands = queue_create(sizeof(Command), QUEUE_MAX);
     thread->statuses = queue_create(sizeof(ConnectorStatus), QUEUE_MAX);
-    if (thread->commands == NULL || thread->statuses == NULL ||
+    thread->lists = queue_create(sizeof(FileBatch), QUEUE_MAX);
+    if (thread->commands == NULL || thread->statuses == NULL || thread->lists == NULL ||
         pthread_create(&thread->thread, NULL, run, thread) != 0) {
         free_thread(thread);
         return NULL;
@@ -116,9 +164,9 @@ bool connector_thread_request(ConnectorThread *thread, const Device *to)
     return queue_push(thread->commands, &(Command){.kind = REQUEST, .to = *to});
 }
 
-bool connector_thread_try_code(ConnectorThread *thread, const char *digits)
+// Adds the digits to a command and sends it. False if they do not have the length of a code.
+static bool push_digits(ConnectorThread *thread, Command command, const char *digits)
 {
-    Command command = {.kind = TRY_CODE};
     if (strlen(digits) != CODE_LENGTH) {
         return false;
     }
@@ -129,4 +177,39 @@ bool connector_thread_try_code(ConnectorThread *thread, const char *digits)
 bool connector_thread_end(ConnectorThread *thread)
 {
     return queue_push(thread->commands, &(Command){.kind = END});
+}
+
+bool connector_thread_try_code(ConnectorThread *thread, const char *digits)
+{
+    return push_digits(thread, (Command){.kind = TRY_CODE}, digits);
+}
+
+bool connector_thread_try_file_code(ConnectorThread *thread, const char *digits,
+                                    const FileBatchDigest *seen)
+{
+    return push_digits(thread, (Command){.kind = TRY_FILE_CODE, .seen = *seen}, digits);
+}
+
+bool connector_thread_send_files(ConnectorThread *thread, FileBatch *batch)
+{
+    if (!queue_push(thread->commands, &(Command){.kind = SEND_FILES, .files = *batch})) {
+        return false;
+    }
+    *batch = (FileBatch){0};
+    return true;
+}
+
+bool connector_thread_next_list(ConnectorThread *thread, FileBatch *out)
+{
+    return queue_try_pop(thread->lists, out);
+}
+
+bool connector_thread_end_sending(ConnectorThread *thread)
+{
+    return queue_push(thread->commands, &(Command){.kind = END_SENDING});
+}
+
+bool connector_thread_end_receiving(ConnectorThread *thread)
+{
+    return queue_push(thread->commands, &(Command){.kind = END_RECEIVING});
 }

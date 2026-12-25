@@ -17,9 +17,20 @@ void connector_thread_stop(ConnectorThread *thread);
 // Takes the next change of the status. False if there is none.
 bool connector_thread_next(ConnectorThread *thread, ConnectorStatus *out);
 
+// Takes the list of files that the other device wants to send. The caller then owns it.
+// It comes before the status that asks for the code. False if there is none.
+bool connector_thread_next_list(ConnectorThread *thread, FileBatch *out);
+
+// Asks to send files. Takes over the list and leaves it empty, except when it returns false.
+bool connector_thread_send_files(ConnectorThread *thread, FileBatch *batch);
+
 // These do the same as in connector.h, a moment later. False if the thread is too far behind.
 bool connector_thread_request(ConnectorThread *thread, const Device *to);
 bool connector_thread_end(ConnectorThread *thread);
+bool connector_thread_end_sending(ConnectorThread *thread);
+bool connector_thread_end_receiving(ConnectorThread *thread);
 
-// Also false if the text does not have the length of a code.
+// These are also false if the text does not have the length of a code.
 bool connector_thread_try_code(ConnectorThread *thread, const char *digits);
+bool connector_thread_try_file_code(ConnectorThread *thread, const char *digits,
+                                    const FileBatchDigest *seen);

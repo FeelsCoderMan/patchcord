@@ -2,6 +2,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 
 // The longest path we handle, in bytes, with the zero at the end.
@@ -16,3 +17,9 @@ bool path_downloads(Path *out);
 
 // Like fopen, but also opens names such as "résumé.txt" on Windows.
 FILE *path_open(const char *path, const char *mode);
+
+// Gets the size of a file in bytes. False if it does not exist or is not a normal file.
+bool path_file_size(const char *path, uint64_t *out);
+
+// Returns the part after the last folder: "/home/me/a.txt" gives "a.txt".
+const char *path_file_name(const char *path);

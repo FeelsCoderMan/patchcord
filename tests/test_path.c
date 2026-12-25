@@ -26,6 +26,24 @@ static void test_open(void)
     CHECK(path_open("missing/file.txt", "rb") == NULL);
 }
 
+static void test_file_info(void)
+{
+    uint64_t size = 0;
+    write_file(UNICODE_NAME, "hello");
+    CHECK(path_file_size(UNICODE_NAME, &size) && size == 5);
+    write_file(UNICODE_NAME, "");
+    CHECK(path_file_size(UNICODE_NAME, &size) && size == 0);
+    CHECK(!path_file_size("missing.txt", &size));
+    CHECK(!path_file_size(".", &size)); // A folder.
+
+    CHECK(strcmp(path_file_name("/home/me/a.txt"), "a.txt") == 0);
+    CHECK(strcmp(path_file_name("a.txt"), "a.txt") == 0);
+    CHECK(strcmp(path_file_name("/home/me/"), "") == 0);
+#ifdef _WIN32
+    CHECK(strcmp(path_file_name("C:\\Users\\me\\a.txt"), "a.txt") == 0);
+#endif
+}
+
 #ifdef __linux__
 #include <errno.h>
 #include <sys/stat.h>
@@ -95,6 +113,7 @@ static void test_downloads(void)
 int main(void)
 {
     test_open();
+    test_file_info();
     test_downloads();
     return 0;
 }

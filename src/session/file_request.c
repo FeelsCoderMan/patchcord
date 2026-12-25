@@ -43,14 +43,17 @@ bool file_request_start(FileRequest *request, FileBatch *batch, const CodeRules 
     return true;
 }
 
-bool file_request_try_code(FileRequest *request, const char *digits)
+bool file_request_try_code(FileRequest *request, const char *digits, const FileBatchDigest *seen)
 {
     if (request->state != FILE_REQUEST_ASKING || strlen(digits) != CODE_LENGTH ||
         strspn(digits, "0123456789") != CODE_LENGTH) {
         return false;
     }
-    unsigned char data[TRY_SIZE] = {request->number};
     FileBatchDigest digest = file_batch_digest(&request->batch);
+    if (sodium_memcmp(digest.bytes, seen->bytes, sizeof digest.bytes) != 0) {
+        return false;
+    }
+    unsigned char data[TRY_SIZE] = {request->number};
     memcpy(data + 1, digits, CODE_LENGTH);
     memcpy(data + 1 + CODE_LENGTH, digest.bytes, sizeof digest.bytes);
     send_later(request, MESSAGE_FILE_TRY, data, sizeof data);

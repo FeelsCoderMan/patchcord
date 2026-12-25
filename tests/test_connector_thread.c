@@ -32,6 +32,24 @@ static ConnectorStatus next(ConnectorThread *thread, ConnectorState expected)
     return status;
 }
 
+// Waits until the files in one direction have this state, and skips the ones before it.
+static FileStatus next_files(ConnectorThread *thread, bool sending, FileRequestState expected)
+{
+    FileStatus files = {0};
+    int64_t end = clock_now_ms() + 10000;
+    while (files.state != expected) {
+        CHECK(clock_now_ms() < end);
+        ConnectorStatus status;
+        if (connector_thread_next(thread, &status)) {
+            CHECK(status.state == CONNECTOR_CONNECTED);
+            files = sending ? status.sending : status.receiving;
+        } else {
+            nanosleep(&(struct timespec){.tv_nsec = 1000000}, NULL);
+        }
+    }
+    return files;
+}
+
 static void test_connect_and_stop(void)
 {
     Device laptop = {.id = 1, .name = "laptop"};
@@ -49,6 +67,27 @@ static void test_connect_and_stop(void)
     next(responder, CONNECTOR_CHECKING);
     next(responder, CONNECTOR_CONNECTED);
     next(requester, CONNECTOR_CONNECTED);
+
+    // One device wants to send files. The list comes before the status that asks for the code.
+    FileBatch files = {0};
+    FileBatch shown = {0};
+    CHECK(file_batch_add(&files, &(FileEntry){"a.txt", 5}));
+    CHECK(connector_thread_send_files(requester, &files) && files.count == 0);
+    CHECK(next_files(responder, false, FILE_REQUEST_ASKING).total_size == 5);
+    CHECK(connector_thread_next_list(responder, &shown) && shown.count == 1);
+    code = next_files(requester, true, FILE_REQUEST_SHOWING_CODE).code;
+    FileBatchDigest seen = file_batch_digest(&shown);
+    CHECK(connector_thread_try_file_code(responder, code.digits, &seen));
+    next_files(responder, false, FILE_REQUEST_APPROVED);
+    next_files(requester, true, FILE_REQUEST_APPROVED);
+    file_batch_clear(&shown);
+
+    // In the other direction, rejected. Nobody takes this list, so stopping must free it.
+    CHECK(file_batch_add(&files, &(FileEntry){"b.txt", 7}));
+    CHECK(connector_thread_send_files(responder, &files));
+    next_files(requester, false, FILE_REQUEST_ASKING);
+    CHECK(connector_thread_end_receiving(requester));
+    next_files(responder, true, FILE_REQUEST_REJECTED);
 
     // Stopping one tells the other.
     connector_thread_stop(requester);

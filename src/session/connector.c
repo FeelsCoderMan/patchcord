@@ -183,20 +183,93 @@ static void update_pairing(Connector *connector)
     }
 }
 
+bool connector_send_files(Connector *connector, FileBatch *batch)
+{
+    return connector->status.state == CONNECTOR_CONNECTED &&
+           file_request_start(&connector->files.sending, batch, &connector->rules);
+}
+
+void connector_try_file_code(Connector *connector, const char *digits, const FileBatchDigest *seen)
+{
+    file_request_try_code(&connector->files.receiving, digits, seen);
+}
+
+void connector_end_sending(Connector *connector)
+{
+    file_request_end(&connector->files.sending);
+}
+
+void connector_end_receiving(Connector *connector)
+{
+    file_request_end(&connector->files.receiving);
+}
+
+// Files belong to one connection only.
+static void forget_files(Connector *connector)
+{
+    file_requests_clear(&connector->files);
+    connector->list_arrived = false;
+    connector->status.sending = (FileStatus){0};
+    connector->status.receiving = (FileStatus){0};
+}
+
+// Brings one direction of the status up to date. True if something changed.
+static bool update_file_status(FileStatus *status, const FileRequest *request)
+{
+    if (status->state == request->state && status->number == request->number &&
+        status->wrong_code == request->wrong_code) {
+        return false;
+    }
+    *status = (FileStatus){
+        .state = request->state,
+        .number = request->number,
+        .code = {.expires_ms = request->code.expires_ms},
+        .wrong_code = request->wrong_code,
+        .count = request->batch.count,
+        .total_size = file_batch_total(&request->batch),
+    };
+    if (request->state == FILE_REQUEST_SHOWING_CODE) {
+        status->code = request->code;
+    }
+    return true;
+}
+
+// Moves both directions forward and tells what changed.
+static void update_files(Connector *connector)
+{
+    FileRequest *sending = &connector->files.sending;
+    FileRequest *receiving = &connector->files.receiving;
+    file_request_update(sending, &connector->connection, clock_now_ms());
+    file_request_update(receiving, &connector->connection, clock_now_ms());
+    bool changed = update_file_status(&connector->status.sending, sending);
+    if (update_file_status(&connector->status.receiving, receiving)) {
+        changed = true;
+        // After a wrong code it asks again, but the list is the same.
+        connector->list_arrived |= receiving->state == FILE_REQUEST_ASKING &&
+                                   !receiving->wrong_code;
+    }
+    connector->changed |= changed;
+}
+
 static void update_connection(Connector *connector)
 {
     Connection *connection = &connector->connection;
     ChannelMessage message;
     for (int i = 0; i < MESSAGES_MAX; i++) {
-        // Nothing is sent over a connection yet, so there is nothing to do with a message.
         if (connection_receive(connection, &message, clock_now_ms()) != NET_OK) {
             break;
         }
+        if (!file_requests_receive(&connector->files, &message, clock_now_ms())) {
+            connection->state = CONNECTION_LOST; // The other device does not follow the rules.
+            break;
+        }
     }
+    update_files(connector);
     connection_update(connection, clock_now_ms());
     if (connection->state == CONNECTION_ENDED || connection->state == CONNECTION_LOST) {
         bool ended = connection->state == CONNECTION_ENDED;
         connection_close(connection);
+        forget_files(connector);
         set_state(connector, ended ? CONNECTOR_ENDED : CONNECTOR_LOST);
     }
 }
@@ -258,6 +331,7 @@ void connector_close(Connector *connector)
     }
     pairing_close(&connector->pairing);
     connection_close(&connector->connection);
+    forget_files(connector);
     net_close(connector->listener);
     connector->status = (ConnectorStatus){0};
 }

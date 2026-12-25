@@ -43,3 +43,28 @@ FILE *path_open(const char *path, const char *mode)
     }
     return _wfopen(wide_path.text, wide_mode.text);
 }
+
+bool path_file_size(const char *path, uint64_t *out)
+{
+    WideText wide_path;
+    WIN32_FILE_ATTRIBUTE_DATA info;
+    if (!to_wide(&wide_path, path) ||
+        !GetFileAttributesExW(wide_path.text, GetFileExInfoStandard, &info) ||
+        (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_DEVICE)) != 0) {
+        return false;
+    }
+    ULARGE_INTEGER size = {.LowPart = info.nFileSizeLow, .HighPart = info.nFileSizeHigh};
+    *out = size.QuadPart;
+    return true;
+}
+
+const char *path_file_name(const char *path)
+{
+    const char *name = path;
+    for (const char *at = path; *at != '\0'; at++) {
+        if (*at == '/' || *at == '\\') {
+            name = at + 1;
+        }
+    }
+    return name;
+}

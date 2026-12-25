@@ -150,6 +150,31 @@ bool file_batch_add(FileBatch *batch, const FileEntry *file)
     return true;
 }
 
+bool file_batch_copy(FileBatch *out, const FileBatch *batch)
+{
+    if (batch->count == 0) {
+        return true;
+    }
+    out->files = malloc(batch->count * sizeof *out->files);
+    if (out->files == NULL) {
+        return false;
+    }
+    memcpy(out->files, batch->files, batch->count * sizeof *out->files);
+    out->count = batch->count;
+    out->capacity = batch->count;
+    return true;
+}
+
+uint64_t file_batch_total(const FileBatch *batch)
+{
+    uint64_t total = 0;
+    for (size_t i = 0; i < batch->count; i++) {
+        uint64_t size = batch->files[i].size;
+        total = size > UINT64_MAX - total ? UINT64_MAX : total + size;
+    }
+    return total;
+}
+
 void file_batch_clear(FileBatch *batch)
 {
     free(batch->files);

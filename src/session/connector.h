@@ -2,6 +2,7 @@
 #pragma once
 
 #include "connection.h"
+#include "file_request.h"
 
 // After our user rejects a device, it cannot ask again for this long.
 #define CONNECTOR_PAUSE_MS   30000
@@ -31,16 +32,30 @@ typedef enum {
     CONNECTOR_LOST,
 } ConnectorState;
 
+// What the UI shows about files in one direction.
+typedef struct {
+    FileRequestState state;
+    unsigned char number; // Differs from the request before.
+    Code code;            // The digits only in FILE_REQUEST_SHOWING_CODE.
+    bool wrong_code;
+    size_t count;
+    uint64_t total_size;
+} FileStatus;
+
 // Everything the UI needs to show.
 typedef struct {
     ConnectorState state;
     Device other;
     Code code; // The digits only in CONNECTOR_SHOWING_CODE, the time also in CONNECTOR_ASKING.
-    bool wrong_code; // Only in CONNECTOR_ASKING: the last code was wrong.
+    bool wrong_code;    // Only in CONNECTOR_ASKING: the last code was wrong.
+    FileStatus sending; // These two only in CONNECTOR_CONNECTED.
+    FileStatus receiving;
 } ConnectorStatus;
 
 typedef struct {
     ConnectorStatus status;
+    bool list_arrived; // The user can now see files.receiving.batch. Set it back to false too.
+    FileRequests files;
     bool changed; // The status changed. Whoever reads the status sets this back to false.
 
     // The rest is only for connector.c.
@@ -70,6 +85,17 @@ void connector_try_code(Connector *connector, const char *digits);
 
 // Rejects a request, cancels our own, or ends the connection.
 void connector_end(Connector *connector);
+
+// Asks to send files over the connection. Takes over the list and leaves it empty.
+// False, and nothing changes, if this is not possible now.
+bool connector_send_files(Connector *connector, FileBatch *batch);
+
+// Tries the digits that our user typed to receive the files of the list that the user saw.
+void connector_try_file_code(Connector *connector, const char *digits, const FileBatchDigest *seen);
+
+// Cancels our request to send files, or rejects the one of the other device.
+void connector_end_sending(Connector *connector);
+void connector_end_receiving(Connector *connector);
 
 // Waits up to timeout_ms for something to arrive, then moves everything forward. Call it often.
 void connector_update(Connector *connector, int timeout_ms);
