@@ -31,7 +31,7 @@ static Pair *start(Device responder)
     static Pair pair;
     TcpPair sockets = tcp_pair();
     CHECK(pairing_request(&pair.requester, &(PairingLink){sockets.a, LAPTOP, DESKTOP}, &RULES, 0));
-    pairing_respond(&pair.responder, &(PairingLink){.socket = sockets.b, .self = responder});
+    pairing_respond(&pair.responder, &(PairingLink){.socket = sockets.b, .self = responder}, 0);
     run_while(&pair, PAIRING_WAITING, 0);
     CHECK(pair.responder.state == PAIRING_ASKING);
     CHECK(pair.responder.other.id == LAPTOP.id);
@@ -48,7 +48,7 @@ static void stop(Pair *pair)
 // Types a code and waits for the result on the responder.
 static void type_code(Pair *pair, const char *digits)
 {
-    CHECK(pairing_try_code(&pair->responder, digits));
+    CHECK(pairing_try_code(&pair->responder, digits, 0));
     run_while(pair, PAIRING_CHECKING, 0);
 }
 
@@ -70,9 +70,9 @@ static void check_states(const Pair *pair, PairingState expected)
 static void test_right_code(void)
 {
     Pair *pair = start(DESKTOP);
-    CHECK(!pairing_try_code(&pair->responder, "12345"));
-    CHECK(!pairing_try_code(&pair->responder, "12345a"));
-    CHECK(!pairing_try_code(&pair->responder, "1234567"));
+    CHECK(!pairing_try_code(&pair->responder, "12345", 0));
+    CHECK(!pairing_try_code(&pair->responder, "12345a", 0));
+    CHECK(!pairing_try_code(&pair->responder, "1234567", 0));
 
     type_wrong_code(pair);
     CHECK(pair->responder.state == PAIRING_ASKING && pair->responder.wrong_code);
@@ -92,7 +92,7 @@ static void test_no_tries(void)
         type_wrong_code(pair);
     }
     check_states(pair, PAIRING_NO_TRIES);
-    CHECK(!pairing_try_code(&pair->responder, pair->requester.code.digits));
+    CHECK(!pairing_try_code(&pair->responder, pair->requester.code.digits, 0));
     stop(pair);
 }
 
@@ -105,7 +105,7 @@ static void test_expired(void)
 
     // The right code, but too late.
     pair = start(DESKTOP);
-    CHECK(pairing_try_code(&pair->responder, pair->requester.code.digits));
+    CHECK(pairing_try_code(&pair->responder, pair->requester.code.digits, 59999));
     run_while(pair, PAIRING_CHECKING, 60000);
     check_states(pair, PAIRING_EXPIRED);
     stop(pair);
@@ -150,6 +150,69 @@ static void test_broken_link(void)
     stop(pair);
 }
 
+// Sends one message as a requester that does not follow the rules.
+static void send_as_requester(Pair *pair, const ChannelMessage *message)
+{
+    CHECK(channel_send(&pair->requester.channel, message) == NET_OK);
+    wait_ready(pair->responder.channel.socket, false);
+    pairing_update(&pair->responder, 0);
+}
+
+// REFUSED with CODE_OPEN means "wrong code, try again". It must not replace the request, and it
+// must not come before the user typed a code.
+static void test_refused_too_early(void)
+{
+    static const ChannelMessage try_again = {.kind = 6, .size = 1, .data = {CODE_OPEN}};
+    static Pair pair;
+    TcpPair sockets = tcp_pair();
+    channel_open(&pair.requester.channel, sockets.a);
+    pairing_respond(&pair.responder, &(PairingLink){.socket = sockets.b, .self = DESKTOP}, 0);
+    send_as_requester(&pair, &try_again);
+    CHECK(pair.responder.state == PAIRING_FAILED);
+    pairing_close(&pair.responder);
+    net_close(sockets.a);
+
+    Pair *asked = start(DESKTOP);
+    send_as_requester(asked, &try_again);
+    CHECK(asked->responder.state == PAIRING_FAILED);
+    stop(asked);
+}
+
+// Checks that a silent requester ends the pairing at this time and not before.
+static void check_ends(Pairing *responder, int64_t end_ms, PairingState expected)
+{
+    PairingState before = responder->state;
+    pairing_update(responder, end_ms - 1);
+    CHECK(responder->state == before);
+    pairing_update(responder, end_ms);
+    CHECK(responder->state == expected);
+}
+
+static void test_silent_requester(void)
+{
+    // It connects and never says anything.
+    TcpPair sockets = tcp_pair();
+    Pairing responder;
+    pairing_respond(&responder, &(PairingLink){.socket = sockets.b, .self = DESKTOP}, 0);
+    check_ends(&responder, PAIRING_ANSWER_MS, PAIRING_FAILED);
+    pairing_close(&responder);
+    pairing_close(&responder); // Closing twice must not close a socket that someone else uses.
+    CHECK(responder.state == PAIRING_CLOSED);
+    net_close(sockets.a);
+
+    // It disappears while the user looks at the prompt.
+    Pair *pair = start(DESKTOP);
+    int64_t longest = CODE_TTL_MAX_SECONDS * 1000 + PAIRING_ANSWER_MS;
+    check_ends(&pair->responder, longest, PAIRING_EXPIRED);
+    stop(pair);
+
+    // It disappears after the user typed the code.
+    pair = start(DESKTOP);
+    CHECK(pairing_try_code(&pair->responder, "123456", 5000));
+    check_ends(&pair->responder, 5000 + PAIRING_ANSWER_MS, PAIRING_FAILED);
+    stop(pair);
+}
+
 int main(void)
 {
     CHECK(net_start());
@@ -159,6 +222,8 @@ int main(void)
     test_reject();
     test_other_device();
     test_broken_link();
+    test_refused_too_early();
+    test_silent_requester();
     net_stop();
     return 0;
 }

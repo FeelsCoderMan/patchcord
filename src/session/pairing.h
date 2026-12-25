@@ -7,7 +7,11 @@
 #include "transport/channel.h"
 #include "transport/discovery_message.h"
 
+// How long the responder waits for the request, and for the answer to a typed code.
+#define PAIRING_ANSWER_MS 10000
+
 typedef enum {
+    PAIRING_CLOSED,   // Not in use. A Pairing that is all zeros is closed too.
     PAIRING_WAITING,  // For the other device.
     PAIRING_ASKING,   // Responder: the user must type the code or reject.
     PAIRING_CHECKING, // A try is running.
@@ -36,6 +40,7 @@ typedef struct {
     CpaceSecret secret;
     CpaceMessages messages;
     bool proof_sent;
+    int64_t answer_by_ms; // Responder: when to stop waiting for the requester.
 } Pairing;
 
 // The two devices and the connected socket between them.
@@ -49,11 +54,11 @@ typedef struct {
 bool pairing_request(Pairing *out, const PairingLink *link, const CodeRules *rules, int64_t now_ms);
 
 // Responder: waits for the request on a socket that was just accepted.
-void pairing_respond(Pairing *out, const PairingLink *link);
+void pairing_respond(Pairing *out, const PairingLink *link, int64_t now_ms);
 
 // Responder: tries the digits that the user typed. False if they are not six digits
 // or this is not the moment. That costs no try.
-bool pairing_try_code(Pairing *pairing, const char *digits);
+bool pairing_try_code(Pairing *pairing, const char *digits, int64_t now_ms);
 
 // Responder: tells the requester that the user said no.
 void pairing_reject(Pairing *pairing);
@@ -61,5 +66,5 @@ void pairing_reject(Pairing *pairing);
 // Handles what arrived and checks the time. Call it often, and when the socket is ready.
 void pairing_update(Pairing *pairing, int64_t now_ms);
 
-// Closes the socket and wipes the secrets from memory.
+// Closes the socket and wipes the secrets from memory. Closing twice does nothing.
 void pairing_close(Pairing *pairing);

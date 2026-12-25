@@ -147,7 +147,7 @@ static bool on_proof(Pairing *pairing, const ChannelMessage *message, int64_t no
 }
 
 // Responder: a request came. Shows who asks; the name is cleaned while reading.
-static bool on_request(Pairing *pairing, const ChannelMessage *message)
+static bool on_request(Pairing *pairing, const ChannelMessage *message, int64_t now_ms)
 {
     DiscoveryMessage request;
     pairing->request.size = message->size;
@@ -157,6 +157,8 @@ static bool on_request(Pairing *pairing, const ChannelMessage *message)
         return false;
     }
     pairing->other = request.device;
+    // The requester says when its code expires. If it disappears, no code lasts longer than this.
+    pairing->code.expires_ms = now_ms + CODE_TTL_MAX_SECONDS * 1000 + PAIRING_ANSWER_MS;
     pairing->state = PAIRING_ASKING;
     return true;
 }
@@ -176,11 +178,16 @@ static bool on_approved(Pairing *pairing, const ChannelMessage *message)
 // Responder: the code was wrong, or it no longer works.
 static bool on_refused(Pairing *pairing, const ChannelMessage *message)
 {
-    if (message->size != 1) {
+    // Without a request before it, the user would not see who asks.
+    bool checking = pairing->state == PAIRING_CHECKING;
+    if (message->size != 1 || (!checking && pairing->state != PAIRING_ASKING)) {
         return false;
     }
     switch (message->data[0]) {
     case CODE_OPEN:
+        if (!checking) {
+            return false;
+        }
         pairing->wrong_code = true;
         pairing->state = PAIRING_ASKING;
         return true;
@@ -213,7 +220,7 @@ static bool handle(Pairing *pairing, const ChannelMessage *message, int64_t now_
     }
     switch (message->kind) {
     case REQUEST:
-        return on_request(pairing, message);
+        return on_request(pairing, message, now_ms);
     case SHARE:
         return on_share(pairing, message);
     case APPROVED:
@@ -228,7 +235,25 @@ static bool handle(Pairing *pairing, const ChannelMessage *message, int64_t now_
 // Tells whether the pairing still goes on.
 static bool is_running(const Pairing *pairing)
 {
-    return pairing->state <= PAIRING_CHECKING;
+    return pairing->state >= PAIRING_WAITING && pairing->state <= PAIRING_CHECKING;
+}
+
+// Ends the pairing if its time is over.
+static void check_time(Pairing *pairing, int64_t now_ms)
+{
+    bool expired = now_ms >= pairing->code.expires_ms;
+    if (pairing->role == CPACE_REQUESTER) {
+        if (expired) {
+            refuse(pairing, CODE_EXPIRED);
+        }
+        return;
+    }
+    // The responder's user may take as long as the code works. The requester must answer sooner.
+    if (pairing->state == PAIRING_ASKING) {
+        pairing->state = expired ? PAIRING_EXPIRED : PAIRING_ASKING;
+    } else if (now_ms >= pairing->answer_by_ms) {
+        pairing->state = PAIRING_FAILED;
+    }
 }
 
 // Fills in what both roles start with.
@@ -255,12 +280,13 @@ bool pairing_request(Pairing *out, const PairingLink *link, const CodeRules *rul
     return out->state != PAIRING_FAILED;
 }
 
-void pairing_respond(Pairing *out, const PairingLink *link)
+void pairing_respond(Pairing *out, const PairingLink *link, int64_t now_ms)
 {
     start(out, link, CPACE_RESPONDER);
+    out->answer_by_ms = now_ms + PAIRING_ANSWER_MS;
 }
 
-bool pairing_try_code(Pairing *pairing, const char *digits)
+bool pairing_try_code(Pairing *pairing, const char *digits, int64_t now_ms)
 {
     if (pairing->state != PAIRING_ASKING || strlen(digits) != CODE_LENGTH ||
         strspn(digits, "0123456789") != CODE_LENGTH || sodium_init() < 0) {
@@ -271,6 +297,7 @@ bool pairing_try_code(Pairing *pairing, const char *digits)
     pairing->wrong_code = false;
     pairing->proof_sent = false;
     pairing->state = PAIRING_CHECKING;
+    pairing->answer_by_ms = now_ms + PAIRING_ANSWER_MS;
     send_parts(pairing, TRY, (CpaceBytes){pairing->session_id, PAIRING_RANDOM_SIZE},
                (CpaceBytes){0});
     return true;
@@ -296,9 +323,8 @@ void pairing_update(Pairing *pairing, int64_t now_ms)
             pairing->state = PAIRING_FAILED;
         }
     }
-    if (is_running(pairing) && pairing->role == CPACE_REQUESTER &&
-        now_ms >= pairing->code.expires_ms) {
-        refuse(pairing, CODE_EXPIRED);
+    if (is_running(pairing)) {
+        check_time(pairing, now_ms);
     }
     if (channel_flush(&pairing->channel) != NET_OK && is_running(pairing)) {
         pairing->state = PAIRING_FAILED;
@@ -307,6 +333,9 @@ void pairing_update(Pairing *pairing, int64_t now_ms)
 
 void pairing_close(Pairing *pairing)
 {
+    if (pairing->state == PAIRING_CLOSED) {
+        return;
+    }
     channel_close(&pairing->channel);
     sodium_memzero(pairing, sizeof *pairing);
 }

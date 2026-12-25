@@ -4,7 +4,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define CODE_LENGTH 6
+#define CODE_LENGTH          6
+#define CODE_TTL_MAX_SECONDS 600
 
 // How long a code works and how many tries it allows.
 typedef struct {

@@ -15,7 +15,7 @@ typedef struct {
     int max;
 } Range;
 
-static const Range TTL_SECONDS = {.normal = 60, .min = 10, .max = 600};
+static const Range TTL_SECONDS = {.normal = 60, .min = 10, .max = CODE_TTL_MAX_SECONDS};
 static const Range MAX_ATTEMPTS = {.normal = 3, .min = 1, .max = 10};
 
 // Reads a number: "30" gives 30. Text that is no number or out of range gives the default.
