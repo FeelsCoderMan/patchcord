@@ -18,4 +18,9 @@ typedef enum {
     MESSAGE_FILE_REJECT,
     MESSAGE_FILE_SAVED,  // The last file arrived. Tells how many failed.
     MESSAGE_FILE_FAILED, // Files cannot be saved there.
+    // From the device that shares its screen.
+    MESSAGE_VIDEO_START, // The size of the next frame, and whether it is a key frame.
+    MESSAGE_VIDEO_DATA,
+    // From the device with the viewer.
+    MESSAGE_VIDEO_SEEN, // It is done with a frame. Tells whether it needs a key frame.
 } MessageKind;

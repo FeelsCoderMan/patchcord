@@ -33,6 +33,7 @@ typedef int IoResult;
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -117,6 +118,13 @@ static bool set_option(RawSocket fd, int option)
 {
     int on = 1;
     return setsockopt(fd, SOL_SOCKET, option, (const char *)&on, sizeof on) == 0;
+}
+
+// Makes a TCP socket send small messages at once. Otherwise they can wait 40 ms for more.
+static bool set_no_delay(RawSocket fd)
+{
+    int on = 1;
+    return setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (const char *)&on, sizeof on) == 0;
 }
 
 // Reserves the port for this socket on all networks.
@@ -328,7 +336,7 @@ NetResult net_tcp_accept(NetSocket listener, NetSocket *out, NetAddress *from)
         return result == NET_CLOSED ? NET_AGAIN : result;
     }
     *from = from_sockaddr(&address);
-    return finish_open(fd, set_nonblocking(fd), out) ? NET_OK : NET_ERROR;
+    return finish_open(fd, set_nonblocking(fd) && set_no_delay(fd), out) ? NET_OK : NET_ERROR;
 }
 
 bool net_tcp_connect(NetAddress to, NetSocket *out)
@@ -338,7 +346,7 @@ bool net_tcp_connect(NetAddress to, NetSocket *out)
         return false;
     }
     struct sockaddr_in address = to_sockaddr(to);
-    bool ok = set_nonblocking(fd) &&
+    bool ok = set_nonblocking(fd) && set_no_delay(fd) &&
               (connect(fd, (struct sockaddr *)&address, sizeof address) == 0 ||
                last_error() == ERR_CONNECTING);
     return finish_open(fd, ok, out);
