@@ -3,6 +3,7 @@
 #include "ui/connection_screen.h"
 #include "ui/device_screen.h"
 #include "ui/file_screen.h"
+#include "ui/stream_screen.h"
 #include "ui/style.h"
 #include "ui/text.h"
 
@@ -20,6 +21,7 @@ typedef struct {
     DeviceScreen device_screen;
     ConnectionScreen connection_screen;
     FileScreen file_screen;
+    StreamScreen stream_screen;
 } App;
 
 // Starts to look for devices and to accept requests. False if a port is taken.
@@ -62,10 +64,13 @@ static void update_network(App *app)
 static void update_screen(App *app)
 {
     if (app->status.state == CONNECTOR_CONNECTED) {
-        file_screen_update(&app->file_screen, &app->status, app->connector);
+        if (!stream_screen_update(&app->stream_screen, &app->status, app->connector)) {
+            file_screen_update(&app->file_screen, &app->status, app->connector);
+        }
         return;
     }
     file_screen_clear(&app->file_screen);
+    stream_screen_clear(&app->stream_screen);
     if (app->status.state == CONNECTOR_IDLE) {
         Device to;
         if (device_screen_update(&app->device_screen, &app->devices, &to)) {
@@ -91,9 +96,25 @@ static void update_screen(App *app)
     }
 }
 
+static void draw_connected(const App *app)
+{
+    if (stream_screen_mode(&app->stream_screen, &app->status) == STREAM_SCREEN_CODES) {
+        stream_screen_draw_codes(&app->stream_screen, &app->status, clock_now_ms());
+    } else {
+        file_screen_draw(&app->file_screen, &app->status, clock_now_ms());
+        stream_screen_draw_bar(&app->stream_screen, &app->status);
+    }
+}
+
 static void draw(const App *app)
 {
     BeginDrawing();
+    if (app->status.state == CONNECTOR_CONNECTED &&
+        stream_screen_mode(&app->stream_screen, &app->status) == STREAM_SCREEN_VIEWER) {
+        stream_screen_draw_viewer(&app->stream_screen, &app->status);
+        EndDrawing();
+        return;
+    }
     ClearBackground(COLOR_BACKGROUND);
     text_draw("Patchcord", MARGIN, MARGIN, TITLE_SIZE, COLOR_TEXT);
     if (app->connector == NULL) {
@@ -102,7 +123,7 @@ static void draw(const App *app)
     } else if (app->status.state == CONNECTOR_IDLE) {
         device_screen_draw(&app->device_screen, &app->devices);
     } else if (app->status.state == CONNECTOR_CONNECTED) {
-        file_screen_draw(&app->file_screen, &app->status, clock_now_ms());
+        draw_connected(app);
     } else {
         connection_screen_draw(&app->connection_screen, &app->status, clock_now_ms());
     }
@@ -132,6 +153,7 @@ int main(void)
     }
 
     file_screen_clear(&app.file_screen);
+    stream_screen_clear(&app.stream_screen);
     connector_thread_stop(app.connector);
     discovery_stop(app.discovery);
     if (network) {

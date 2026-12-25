@@ -1,6 +1,5 @@
 #include "file_screen.h"
 
-#include "button.h"
 #include "code_view.h"
 #include "file_list.h"
 #include "platform/path.h"
@@ -69,7 +68,7 @@ static Panel receiving_panel(const ConnectorStatus *status)
     return make_panel(true, height_above_list(status->receiving.state, FILE_REQUEST_ASKING));
 }
 
-static Button disconnect_button(void)
+Button file_screen_disconnect_button(void)
 {
     Button button = button_make(0, MARGIN, "Disconnect");
     button.box.x = (float)(GetScreenWidth() - MARGIN) - button.box.width;
@@ -214,7 +213,7 @@ void file_screen_update(FileScreen *screen, const ConnectorStatus *status, Conne
 {
     update_sending(screen, status, thread);
     update_receiving(screen, status, thread);
-    Button disconnect = disconnect_button();
+    Button disconnect = file_screen_disconnect_button();
     if (button_clicked(&disconnect)) {
         connector_thread_end(thread);
     }
@@ -376,7 +375,7 @@ static void draw_receiving(const FileScreen *screen, const ConnectorStatus *stat
 
 void file_screen_draw(const FileScreen *screen, const ConnectorStatus *status, int64_t now_ms)
 {
-    Button disconnect = disconnect_button();
+    Button disconnect = file_screen_disconnect_button();
     button_draw(&disconnect, true);
     NetIpText ip = net_ip_to_text(status->other.address.ip);
     text_draw(TextFormat("Connected to %s  (%s)", status->other.name, ip.text), MARGIN, DEVICE_TOP,
