@@ -19,7 +19,7 @@ CFLAGS := -std=c17 -O2 -g -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror
           -Isrc -isystem $(RAYLIB_DIR)/src
 
 # Everything but the UI, so the tests can use it without raylib.
-CORE_DIRS := src/app src/transport src/platform
+CORE_DIRS := src/app src/session src/transport src/platform
 # Files ending in _linux.c or _windows.c are built only for that system.
 CORE_SRC  := $(filter-out %_linux.c %_windows.c,$(wildcard $(CORE_DIRS:=/*.c))) \
              $(wildcard $(CORE_DIRS:=/*_$(TARGET).c))
