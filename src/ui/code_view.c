@@ -1,6 +1,7 @@
 #include "code_view.h"
 
 #include "style.h"
+#include "text.h"
 
 #define MS_PER_SECOND 1000
 
@@ -12,6 +13,6 @@ int code_seconds_left(const Code *code, int64_t now_ms)
 
 void code_draw(const Code *code, int x, int y, int text_size)
 {
-    DrawText(TextFormat("%.3s %s", code->digits, code->digits + CODE_LENGTH / 2), x, y, text_size,
-             COLOR_ACCENT);
+    text_draw(TextFormat("%.3s %s", code->digits, code->digits + CODE_LENGTH / 2), x, y, text_size,
+              COLOR_ACCENT);
 }

@@ -1,6 +1,7 @@
 #include "file_list.h"
 
 #include "style.h"
+#include "text.h"
 
 #include <stdio.h>
 
@@ -59,13 +60,13 @@ void file_list_draw(size_t first_row, const FileBatch *batch, Rectangle area)
         int x = (int)area.x;
         int y = (int)area.y + (int)i * ROW_HEIGHT;
         SizeText size = size_to_text(file->size);
-        int size_x = x + (int)area.width - MeasureText(size.text, TEXT_SIZE);
-        DrawText(size.text, size_x, y, TEXT_SIZE, COLOR_QUIET);
+        int size_x = x + (int)area.width - text_width(size.text, TEXT_SIZE);
+        text_draw(size.text, size_x, y, TEXT_SIZE, COLOR_QUIET);
         // A name that is too long loses its start, because the end tells what kind of file it is.
         int name_width = size_x - x - GAP;
-        int hidden = MeasureText(file->name, TEXT_SIZE) - name_width;
+        int hidden = text_width(file->name, TEXT_SIZE) - name_width;
         BeginScissorMode(x, y, name_width, ROW_HEIGHT);
-        DrawText(file->name, hidden > 0 ? x - hidden : x, y, TEXT_SIZE, COLOR_TEXT);
+        text_draw(file->name, hidden > 0 ? x - hidden : x, y, TEXT_SIZE, COLOR_TEXT);
         EndScissorMode();
     }
 }

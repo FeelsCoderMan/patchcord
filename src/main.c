@@ -2,13 +2,14 @@
 #include "session/connector_thread.h"
 #include "ui/connection_screen.h"
 #include "ui/device_screen.h"
+#include "ui/file_screen.h"
 #include "ui/style.h"
 #include "ui/text.h"
 
 #define WINDOW_WIDTH      960
 #define WINDOW_HEIGHT     600
 #define WINDOW_MIN_WIDTH  820
-#define WINDOW_MIN_HEIGHT 400
+#define WINDOW_MIN_HEIGHT 500
 
 // Everything the window shows.
 typedef struct {
@@ -18,6 +19,7 @@ typedef struct {
     DeviceList devices;
     DeviceScreen device_screen;
     ConnectionScreen connection_screen;
+    FileScreen file_screen;
 } App;
 
 // Starts to look for devices and to accept requests. False if a port is taken.
@@ -59,6 +61,11 @@ static void update_network(App *app)
 // Handles the mouse and the keyboard on the screen that is open.
 static void update_screen(App *app)
 {
+    if (app->status.state == CONNECTOR_CONNECTED) {
+        file_screen_update(&app->file_screen, &app->status, app->connector);
+        return;
+    }
+    file_screen_clear(&app->file_screen);
     if (app->status.state == CONNECTOR_IDLE) {
         if (device_screen_update(&app->device_screen, &app->devices, app->discovery)) {
             size_t selected = device_list_selected(&app->devices);
@@ -92,6 +99,8 @@ static void draw(const App *app)
                   2 * MARGIN + TITLE_SIZE, TEXT_SIZE, COLOR_TEXT);
     } else if (app->status.state == CONNECTOR_IDLE) {
         device_screen_draw(&app->device_screen, &app->devices);
+    } else if (app->status.state == CONNECTOR_CONNECTED) {
+        file_screen_draw(&app->file_screen, &app->status, clock_now_ms());
     } else {
         connection_screen_draw(&app->connection_screen, &app->status, clock_now_ms());
     }
@@ -120,6 +129,7 @@ int main(void)
         draw(&app);
     }
 
+    file_screen_clear(&app.file_screen);
     connector_thread_stop(app.connector);
     discovery_stop(app.discovery);
     if (network) {

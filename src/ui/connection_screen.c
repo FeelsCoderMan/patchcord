@@ -1,6 +1,7 @@
 #include "connection_screen.h"
 
 #include "button.h"
+#include "code_view.h"
 #include "style.h"
 #include "text.h"
 #include "text_field.h"
@@ -17,8 +18,6 @@
 #define FIELD_WIDTH     240
 #define FIELD_HEIGHT    70
 #define FIELD_TEXT_SIZE 50
-
-#define MS_PER_SECOND 1000
 
 // What the screen says in one state.
 typedef struct {
@@ -38,9 +37,6 @@ static Words words_for(ConnectorState state)
         return (Words){"This device wants to connect", "", "Reject"};
     case CONNECTOR_CHECKING:
         return (Words){"Checking the code", "", "Cancel"};
-    case CONNECTOR_CONNECTED:
-        return (Words){"Connected", "Everything between the two devices is encrypted.",
-                       "Disconnect"};
     case CONNECTOR_UNREACHABLE:
         return (Words){"Cannot reach this device",
                        "Its firewall must allow TCP port 47800, and Patchcord must be open.",
@@ -56,6 +52,7 @@ static Words words_for(ConnectorState state)
     case CONNECTOR_LOST:
         return (Words){"The connection was lost", "The other device no longer answers.", "Back"};
     case CONNECTOR_IDLE:
+    case CONNECTOR_CONNECTED: // This one has its own screen.
     case CONNECTOR_FAILED:
         break;
     }
@@ -114,32 +111,24 @@ ConnectionScreenAction connection_screen_update(ConnectionScreen *screen,
     return CONNECTION_SCREEN_STAY;
 }
 
-// Tells how long a code still works. Rounds up, so that it does not give 0 too early.
-static int seconds_left(const Code *code, int64_t now_ms)
-{
-    int64_t left_ms = code->expires_ms > now_ms ? code->expires_ms - now_ms : 0;
-    return (int)((left_ms + MS_PER_SECOND - 1) / MS_PER_SECOND);
-}
-
 // Draws the field for the code that the other device shows.
 static void draw_prompt(const ConnectionScreen *screen, const ConnectorStatus *status,
                         int64_t now_ms)
 {
     const char *text = status->wrong_code ? "That code is wrong. Try again." : "Type its code.";
-    text_draw(TextFormat("%s Seconds left: %d", text, seconds_left(&status->code, now_ms)), MARGIN,
-              DETAIL_TOP, TEXT_SIZE, status->wrong_code ? COLOR_ERROR : COLOR_QUIET);
+    text_draw(TextFormat("%s Seconds left: %d", text, code_seconds_left(&status->code, now_ms)),
+              MARGIN, DETAIL_TOP, TEXT_SIZE, status->wrong_code ? COLOR_ERROR : COLOR_QUIET);
     text_field_draw(code_field(), screen->digits, FIELD_TEXT_SIZE);
     Button try = try_button();
     button_draw(&try, is_complete(screen));
 }
 
-// Draws the code in two halves, "042 917", and how long it still works.
+// Draws the code that the other user must type.
 static void draw_code(const Code *code, int64_t now_ms)
 {
-    text_draw(TextFormat("Seconds left: %d", seconds_left(code, now_ms)), MARGIN, DETAIL_TOP,
+    text_draw(TextFormat("Seconds left: %d", code_seconds_left(code, now_ms)), MARGIN, DETAIL_TOP,
               TEXT_SIZE, COLOR_QUIET);
-    text_draw(TextFormat("%.3s %s", code->digits, code->digits + CODE_LENGTH / 2), MARGIN, CODE_TOP,
-              CODE_SIZE, COLOR_ACCENT);
+    code_draw(code, MARGIN, CODE_TOP, CODE_SIZE);
 }
 
 void connection_screen_draw(const ConnectionScreen *screen, const ConnectorStatus *status,

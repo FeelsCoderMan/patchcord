@@ -1,4 +1,4 @@
-// Shows a request or a connection with another device, from the first step to the reason it ended.
+// Shows a request to connect, and why it or the connection is over.
 #pragma once
 
 #include "session/connector.h"
