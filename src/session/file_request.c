@@ -73,6 +73,12 @@ bool file_request_try_code(FileRequest *request, const char *digits, const FileB
     return true;
 }
 
+// Tells how a request ends when the user of the responder says no.
+static FileRequestState state_after_no(const FileRequest *request)
+{
+    return request->state == FILE_REQUEST_APPROVED ? FILE_REQUEST_STOPPED : FILE_REQUEST_REJECTED;
+}
+
 void file_request_end(FileRequest *request)
 {
     if (!is_running(request) && request->state != FILE_REQUEST_APPROVED) {
@@ -84,7 +90,7 @@ void file_request_end(FileRequest *request)
     } else if (request->state != FILE_REQUEST_LISTING) {
         // The user of a responder does not see a list that is not complete.
         send_later(request, MESSAGE_FILE_REJECT, &request->number, SINGLE_SIZE);
-        finish(request, FILE_REQUEST_REJECTED);
+        finish(request, state_after_no(request));
     }
 }
 
@@ -140,7 +146,7 @@ static bool on_reject(FileRequest *request, const ChannelMessage *message)
     bool open = request->state == FILE_REQUEST_SHOWING_CODE ||
                 request->state == FILE_REQUEST_APPROVED;
     if (open && message->data[0] == request->number) {
-        finish(request, FILE_REQUEST_REJECTED);
+        finish(request, state_after_no(request));
     }
     return true;
 }

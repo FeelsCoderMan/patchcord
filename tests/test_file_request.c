@@ -178,7 +178,7 @@ static void test_endings(void)
     CHECK(try_code(receiving, sending->code.digits));
     update(&pair->b, 0);
     file_request_end(receiving);
-    run_until(pair, sending, FILE_REQUEST_REJECTED);
+    run_until(pair, sending, FILE_REQUEST_STOPPED);
     CHECK(receiving->state == FILE_REQUEST_REJECTED);
     stop_pair(pair);
 }

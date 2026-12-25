@@ -4,9 +4,11 @@
 
 #include <string.h>
 
-#define REACH_TIMEOUT_MS 5000
+#define REACH_TIMEOUT_MS  5000
+// Often enough for a smooth bar.
+#define PROGRESS_EVERY_MS 100
 // The most messages to take at once, so that no device can keep us from other work.
-#define MESSAGES_MAX     64
+#define MESSAGES_MAX      64
 
 static void set_state(Connector *connector, ConnectorState state)
 {
@@ -216,11 +218,13 @@ static void forget_files(Connector *connector)
     connector->status.receiving = (FileStatus){0};
 }
 
-// Brings one direction of the status up to date. True if something changed.
-static bool update_file_status(FileStatus *status, const FileRequest *request)
+// Brings one direction of the status up to date. True if something changed. Progress alone
+// changes all the time, so it counts only when show_progress is true.
+static bool update_file_status(FileStatus *status, const FileRequest *request, bool show_progress)
 {
     if (status->state == request->state && status->number == request->number &&
-        status->wrong_code == request->wrong_code) {
+        status->wrong_code == request->wrong_code &&
+        (!show_progress || status->moved == request->transfer.moved)) {
         return false;
     }
     *status = (FileStatus){
@@ -230,6 +234,7 @@ static bool update_file_status(FileStatus *status, const FileRequest *request)
         .wrong_code = request->wrong_code,
         .count = request->batch.count,
         .total_size = file_batch_total(&request->batch),
+        .moved = request->transfer.moved,
         .failed = request->transfer.failed,
     };
     if (request->state == FILE_REQUEST_SHOWING_CODE) {
@@ -245,8 +250,12 @@ static void update_files(Connector *connector)
     FileRequest *receiving = &connector->files.receiving;
     file_request_update(sending, &connector->connection, clock_now_ms());
     file_request_update(receiving, &connector->connection, clock_now_ms());
-    bool changed = update_file_status(&connector->status.sending, sending);
-    if (update_file_status(&connector->status.receiving, receiving)) {
+    bool show_progress = clock_now_ms() >= connector->next_progress_ms;
+    if (show_progress) {
+        connector->next_progress_ms = clock_now_ms() + PROGRESS_EVERY_MS;
+    }
+    bool changed = update_file_status(&connector->status.sending, sending, show_progress);
+    if (update_file_status(&connector->status.receiving, receiving, show_progress)) {
         changed = true;
         // After a wrong code it asks again, but the list is the same.
         connector->list_arrived |= receiving->state == FILE_REQUEST_ASKING &&

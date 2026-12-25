@@ -144,6 +144,10 @@ static void test_both_directions(void)
     run_until(pair, &pair->a.files.sending, FILE_REQUEST_DONE);
     run_until(pair, &pair->b.files.sending, FILE_REQUEST_DONE);
 
+    // Also the missing file counts, so that the progress reaches the end.
+    uint64_t total = file_batch_total(&pair->a.files.sending.batch);
+    CHECK(pair->a.files.sending.transfer.moved == total);
+    CHECK(pair->b.files.receiving.transfer.moved == total);
     CHECK(pair->a.files.sending.transfer.failed == 1);
     CHECK(pair->b.files.receiving.transfer.failed == 1);
     CHECK(pair->b.files.sending.transfer.failed == 0);
@@ -182,7 +186,8 @@ static void test_stop(void)
     send_half(pair);
     file_request_end(&pair->b.files.receiving);
     CHECK(!exists("patchcord-1.part"));
-    run_until(pair, &pair->a.files.sending, FILE_REQUEST_REJECTED);
+    CHECK(pair->b.files.receiving.state == FILE_REQUEST_STOPPED);
+    run_until(pair, &pair->a.files.sending, FILE_REQUEST_STOPPED);
 
     // The folder disappears, for example with a USB stick.
     memcpy(pair->b.files.folder.text, "gone", sizeof "gone");

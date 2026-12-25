@@ -40,7 +40,8 @@ typedef struct {
     bool wrong_code;
     size_t count;
     uint64_t total_size;
-    size_t failed; // How many files are missing in FILE_REQUEST_DONE.
+    uint64_t moved; // How many bytes of it are done in FILE_REQUEST_APPROVED.
+    size_t failed;  // How many files are missing in FILE_REQUEST_DONE.
 } FileStatus;
 
 // Everything the UI needs to show.
@@ -54,10 +55,10 @@ typedef struct {
 } ConnectorStatus;
 
 typedef struct {
-    ConnectorStatus status;
-    bool list_arrived; // The user can now see files.receiving.batch. Set it back to false too.
     FileRequests files;
-    bool changed; // The status changed. Whoever reads the status sets this back to false.
+    ConnectorStatus status;
+    bool changed;      // The status changed. Whoever reads the status sets this back to false.
+    bool list_arrived; // The user can now see files.receiving.batch. Set it back to false too.
 
     // The rest is only for connector.c.
     NetSocket listener;
@@ -65,7 +66,8 @@ typedef struct {
     CodeRules rules;
     NetSocket reaching; // Only in CONNECTOR_REACHING.
     int64_t reach_by_ms;
-    NetAddress from; // Where the last request came from.
+    int64_t next_progress_ms; // When to tell again how many bytes are done.
+    NetAddress from;          // Where the last request came from.
     PausedDevice paused[CONNECTOR_PAUSED_MAX];
     size_t next_paused; // The place that is used next, the oldest one.
     Pairing pairing;

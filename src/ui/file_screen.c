@@ -16,6 +16,8 @@
 #define FIELD_WIDTH     200
 #define FIELD_HEIGHT    50
 #define FIELD_TEXT_SIZE 40
+#define BAR_HEIGHT      12
+#define PERCENT         100
 
 // Where everything is in one half of the window.
 typedef struct {
@@ -28,8 +30,17 @@ typedef struct {
     Rectangle list;
 } Panel;
 
-// Makes the left or the right half. With a code in it, the list starts lower.
-static Panel make_panel(bool right, bool has_code)
+// How much room a code or the progress takes above the list.
+static int height_above_list(FileRequestState state, FileRequestState with_code)
+{
+    if (state == with_code) {
+        return CODE_SIZE + GAP;
+    }
+    return state == FILE_REQUEST_APPROVED ? BAR_HEIGHT + GAP : 0;
+}
+
+// Makes the left or the right half. The list starts lower if something is above it.
+static Panel make_panel(bool right, int above_list)
 {
     float width = (float)(GetScreenWidth() - 2 * MARGIN - 2 * GAP) / 2;
     float height = (float)(GetScreenHeight() - PANEL_TOP - MARGIN);
@@ -42,7 +53,7 @@ static Panel make_panel(bool right, bool has_code)
     panel.text_y = panel.heading_y + TEXT_SIZE + GAP;
     panel.code_y = panel.text_y + TEXT_SIZE + GAP;
     panel.button_y = GetScreenHeight() - MARGIN - GAP - BUTTON_HEIGHT;
-    int list_y = has_code ? panel.code_y + CODE_SIZE + GAP : panel.code_y;
+    int list_y = panel.code_y + above_list;
     panel.list = (Rectangle){(float)panel.x, (float)list_y, width - 2 * GAP,
                              (float)(panel.button_y - GAP - list_y)};
     return panel;
@@ -50,12 +61,12 @@ static Panel make_panel(bool right, bool has_code)
 
 static Panel sending_panel(const ConnectorStatus *status)
 {
-    return make_panel(false, status->sending.state == FILE_REQUEST_SHOWING_CODE);
+    return make_panel(false, height_above_list(status->sending.state, FILE_REQUEST_SHOWING_CODE));
 }
 
 static Panel receiving_panel(const ConnectorStatus *status)
 {
-    return make_panel(true, status->receiving.state == FILE_REQUEST_ASKING);
+    return make_panel(true, height_above_list(status->receiving.state, FILE_REQUEST_ASKING));
 }
 
 static Button disconnect_button(void)
@@ -91,7 +102,8 @@ static bool can_choose(FileRequestState state)
 
 static bool can_cancel(FileRequestState state)
 {
-    return state == FILE_REQUEST_LISTING || state == FILE_REQUEST_SHOWING_CODE;
+    return state == FILE_REQUEST_LISTING || state == FILE_REQUEST_SHOWING_CODE ||
+           state == FILE_REQUEST_APPROVED;
 }
 
 // Tells whether the list of the other device is worth showing.
@@ -175,6 +187,12 @@ static void update_receiving(FileScreen *screen, const ConnectorStatus *status,
     take_offer(screen, thread);
     Panel panel = receiving_panel(status);
     file_list_update(&screen->offered_row, &screen->offered, panel.list);
+    if (status->receiving.state == FILE_REQUEST_APPROVED) {
+        Button stop = first_button(&panel, "Stop");
+        if (button_clicked(&stop)) {
+            connector_thread_end_receiving(thread);
+        }
+    }
     if (status->receiving.state != FILE_REQUEST_ASKING) {
         screen->digits[0] = '\0';
         return;
@@ -222,6 +240,8 @@ static const char *ending(const FileStatus *files, bool sending)
         return sending ? "The other device cannot save them." : "Cannot save files in Downloads.";
     case FILE_REQUEST_REJECTED:
         return sending ? "The other user said no." : "You rejected the files.";
+    case FILE_REQUEST_STOPPED:
+        return sending ? "The other user stopped it." : "You stopped it.";
     case FILE_REQUEST_CANCELLED:
         return sending ? "You cancelled it." : "The other user cancelled it.";
     case FILE_REQUEST_EXPIRED:
@@ -248,6 +268,27 @@ static void draw_panel(const Panel *panel, const char *heading, const char *text
     text_draw(text, panel->x, panel->text_y, TEXT_SIZE, color);
 }
 
+// From 0 to 1. Files that are all empty count as done.
+static float part_done(const FileStatus *files)
+{
+    return files->total_size == 0 ? 1 : (float)((double)files->moved / (double)files->total_size);
+}
+
+// Tells how far it is: "45% of 1.5 GB".
+static const char *progress(const char *what, const FileStatus *files)
+{
+    SizeText total = size_to_text(files->total_size);
+    return TextFormat("%s: %d%% of %s", what, (int)(part_done(files) * PERCENT), total.text);
+}
+
+static void draw_bar(const Panel *panel, const FileStatus *files)
+{
+    Rectangle bar = {(float)panel->x, (float)panel->code_y, panel->list.width, BAR_HEIGHT};
+    DrawRectangleRec(bar, COLOR_BORDER);
+    bar.width *= part_done(files);
+    DrawRectangleRec(bar, COLOR_ACCENT);
+}
+
 static const char *sending_text(const FileScreen *screen, const FileStatus *files, int64_t now_ms)
 {
     const char *why = ending(files, true);
@@ -259,7 +300,7 @@ static const char *sending_text(const FileScreen *screen, const FileStatus *file
                           code_seconds_left(&files->code, now_ms));
     }
     if (files->state == FILE_REQUEST_APPROVED) {
-        return "Sending the files.";
+        return progress("Sending", files);
     }
     if (screen->skipped > 0) {
         return TextFormat("Skipped, not a normal file: %zu", screen->skipped);
@@ -277,6 +318,8 @@ static void draw_sending(const FileScreen *screen, const ConnectorStatus *status
     file_list_draw(screen->chosen_row, &screen->chosen, panel.list);
     if (files->state == FILE_REQUEST_SHOWING_CODE) {
         code_draw(&files->code, panel.x, panel.code_y, CODE_SIZE);
+    } else if (files->state == FILE_REQUEST_APPROVED) {
+        draw_bar(&panel, files);
     }
     if (can_cancel(files->state)) {
         Button cancel = first_button(&panel, "Cancel");
@@ -300,7 +343,7 @@ static const char *receiving_text(const FileStatus *files, int64_t now_ms)
     case FILE_REQUEST_CHECKING:
         return "Checking the code.";
     case FILE_REQUEST_APPROVED:
-        return "Receiving the files.";
+        return progress("Receiving", files);
     default:
         return why != NULL ? why : "Nothing to receive.";
     }
@@ -324,6 +367,10 @@ static void draw_receiving(const FileScreen *screen, const ConnectorStatus *stat
         Button reject = first_button(&panel, "Reject");
         button_draw(&accept, strlen(screen->digits) == CODE_LENGTH);
         button_draw(&reject, true);
+    } else if (files->state == FILE_REQUEST_APPROVED) {
+        draw_bar(&panel, files);
+        Button stop = first_button(&panel, "Stop");
+        button_draw(&stop, true);
     }
 }
 

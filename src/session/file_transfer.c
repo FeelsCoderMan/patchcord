@@ -22,8 +22,9 @@ static void go_on(FileTransfer *transfer, bool failed)
 }
 
 // Tells the other device that the file cannot be read, and goes on.
-static void skip(FileTransfer *transfer)
+static void skip(FileTransfer *transfer, const FileEntry *file)
 {
+    transfer->moved += transfer->open ? transfer->reader.left : file->size;
     if (transfer->open) {
         file_reader_close(&transfer->reader);
     }
@@ -41,7 +42,7 @@ static void make_message(FileTransfer *transfer, const FileBatch *batch)
         transfer->open = file->path != NULL &&
                          file_reader_open(&transfer->reader, file->path, file->size);
         if (!transfer->open) {
-            skip(transfer);
+            skip(transfer, file);
             return;
         }
     }
@@ -56,8 +57,10 @@ static void make_message(FileTransfer *transfer, const FileBatch *batch)
     message->kind = MESSAGE_FILE_DATA;
     message->size = left < CONNECTION_DATA_SIZE ? (size_t)left : CONNECTION_DATA_SIZE;
     if (!file_reader_read(&transfer->reader, message->data, message->size)) {
-        skip(transfer);
+        skip(transfer, file);
+        return;
     }
+    transfer->moved += message->size;
 }
 
 bool file_transfer_send(FileTransfer *transfer, const FileBatch *batch, Connection *connection)
@@ -91,6 +94,7 @@ static FileTransferResult receive_data(FileTransfer *transfer, const ChannelMess
     if (message->size == 0 || message->size > transfer->saver.left) {
         return FILE_TRANSFER_INVALID;
     }
+    transfer->moved += message->size;
     bool saved = file_saver_write(&transfer->saver, message->data, message->size);
     return saved ? FILE_TRANSFER_RUNNING : FILE_TRANSFER_FAILED;
 }
@@ -102,6 +106,8 @@ FileTransferResult file_transfer_receive(FileTransfer *transfer, const FileBatch
         return FILE_TRANSFER_INVALID;
     }
     if (message->kind == MESSAGE_FILE_SKIPPED) {
+        uint64_t size = batch->files[transfer->index].size;
+        transfer->moved += transfer->open ? transfer->saver.left : size;
         if (transfer->open) {
             file_saver_cancel(&transfer->saver);
         }

@@ -19,6 +19,7 @@ typedef enum {
     FILE_REQUEST_DONE,   // transfer.failed tells how many files are missing.
     FILE_REQUEST_FAILED, // Files cannot be saved on the receiving device.
     FILE_REQUEST_REJECTED,
+    FILE_REQUEST_STOPPED, // The responder ended it after typing the right code.
     FILE_REQUEST_CANCELLED,
     FILE_REQUEST_EXPIRED,
     FILE_REQUEST_NO_TRIES,
