@@ -2,6 +2,7 @@
 #include "platform/net.h"
 
 #include <string.h>
+#include <time.h>
 
 #define WAIT_MS         2000
 // Windows tries a refused connection several times before it gives up.
@@ -182,8 +183,13 @@ static void test_tcp_ports(void)
     // Nobody listens there any more.
     net_close(listener);
     CHECK(net_tcp_connect(address, &other));
-    CHECK(wait_write(other, REFUSED_WAIT_MS));
-    CHECK(net_tcp_connect_result(other) == NET_ERROR);
+    // Asking too early must not give NET_OK. Windows needs about two seconds to give up.
+    NetResult result = NET_AGAIN;
+    for (int i = 0; i < REFUSED_WAIT_MS && result == NET_AGAIN; i++) {
+        result = net_tcp_connect_result(other);
+        nanosleep(&(struct timespec){.tv_nsec = 1000000}, NULL);
+    }
+    CHECK(result == NET_ERROR);
     net_close(other);
 }
 

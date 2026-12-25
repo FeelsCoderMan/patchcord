@@ -1,0 +1,67 @@
+# Builds and tests the Windows app on Windows. A tag such as v0.1.0 also makes a release with it.
+name: Windows
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    # Only what can break the build itself, because Windows minutes are limited.
+    paths: [".github/workflows/windows.yml", "Makefile"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: CLANG64
+          update: true
+          install: make mingw-w64-clang-x86_64-clang
+      - run: make build
+      - run: make test
+      - name: Collect the app and the licenses
+        run: |
+          mkdir -p patchcord/licenses
+          cp build/windows/patchcord.exe LICENSE patchcord/
+          cp assets/NotoSans-OFL.txt patchcord/licenses/
+          cp build/windows/raylib/LICENSE patchcord/licenses/raylib.txt
+          cp build/windows/libsodium/source/LICENSE patchcord/licenses/libsodium.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: patchcord-windows
+          path: patchcord
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Only this job may change the repository, and it runs none of our code.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: patchcord-windows
+          path: patchcord
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          zip -r "patchcord-$TAG-windows.zip" patchcord
+          gh release create "$TAG" "patchcord-$TAG-windows.zip" --verify-tag --prerelease \
+            --title "Patchcord $TAG" --generate-notes

@@ -271,15 +271,15 @@ bool net_tcp_connect(NetAddress to, NetSocket *out)
 
 NetResult net_tcp_connect_result(NetSocket socket)
 {
+    // Only waiting tells that it is open. Windows gives the peer address even before that.
+    NetWaitItem item = {.socket = socket, .want_write = true};
+    net_wait(&item, 1, 0);
     int error = 0;
     socklen_t length = sizeof error;
     if (getsockopt(raw(socket), SOL_SOCKET, SO_ERROR, (char *)&error, &length) != 0 || error != 0) {
         return NET_ERROR;
     }
-    struct sockaddr_in address;
-    length = sizeof address;
-    bool connected = getpeername(raw(socket), (struct sockaddr *)&address, &length) == 0;
-    return connected ? NET_OK : NET_AGAIN;
+    return item.can_write ? NET_OK : NET_AGAIN;
 }
 
 NetResult net_tcp_send(NetSocket socket, NetOutput *output)
