@@ -13,10 +13,12 @@ typedef struct {
     int64_t last_seen_ms;
 } ListedDevice;
 
-// Set count to 0 to start with an empty list.
+// Start with an empty list by setting everything to 0.
 typedef struct {
     ListedDevice items[DEVICE_LIST_MAX];
     size_t count;
+    bool has_selection;
+    uint64_t selected_id; // By id, so that it stays when other devices come and go.
 } DeviceList;
 
 // Updates the list with a message that arrived now. A bye removes the device, others add it.
@@ -24,3 +26,13 @@ void device_list_update(DeviceList *list, const DiscoveryMessage *message, int64
 
 // Removes the devices that have been silent for DEVICE_TIMEOUT_MS.
 void device_list_remove_silent(DeviceList *list, int64_t now_ms);
+
+// Selects the device at a place in the list.
+void device_list_select(DeviceList *list, size_t place);
+
+// Returns the place of the selected device, or count if none is selected.
+size_t device_list_selected(const DeviceList *list);
+
+// Selects the next device, or the one before it. Starts at the first or the last device.
+void device_list_select_next(DeviceList *list);
+void device_list_select_previous(DeviceList *list);

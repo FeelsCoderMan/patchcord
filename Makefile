@@ -25,16 +25,18 @@ CC     := clang
 CFLAGS := -std=c17 -O2 -g -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror \
           -Isrc -isystem $(RAYLIB_DIR)/src -isystem $(SODIUM_DIR)/include -DSODIUM_STATIC
 
+# The UI needs raylib.
+UI_DIRS := src src/ui
 # Everything but the UI, so the tests can use it without raylib.
 CORE_DIRS := src/app src/session src/transport src/platform
 # Files ending in _linux.c or _windows.c are built only for that system.
 CORE_SRC  := $(filter-out %_linux.c %_windows.c,$(wildcard $(CORE_DIRS:=/*.c))) \
              $(wildcard $(CORE_DIRS:=/*_$(TARGET).c))
-SRC       := $(wildcard src/*.c) $(CORE_SRC)
-HEADERS   := $(wildcard src/*.h $(CORE_DIRS:=/*.h) tests/*.h)
+SRC       := $(wildcard $(UI_DIRS:=/*.c)) $(CORE_SRC)
+HEADERS   := $(wildcard $(UI_DIRS:=/*.h) $(CORE_DIRS:=/*.h) tests/*.h)
 
 # Also the files of the other system.
-ALL_FILES := $(HEADERS) $(wildcard src/*.c $(CORE_DIRS:=/*.c) tests/*.c)
+ALL_FILES := $(HEADERS) $(wildcard $(UI_DIRS:=/*.c) $(CORE_DIRS:=/*.c) tests/*.c)
 
 # Every tests/test_*.c is a program of its own.
 TEST_DIR := $(BUILD_DIR)/tests

@@ -21,8 +21,9 @@ make run
 ```
 
 Open Patchcord on both devices, and each one lists the other. Devices that do not have it
-open are never shown. If a device is missing, type its IP address and press Enter. Its
-firewall must allow UDP port 47800, and guest Wi-Fi that isolates devices cannot work.
+open are never shown. Select one with the mouse or the arrow keys. If a device is missing,
+type its IP address and press Enter. Its firewall must allow UDP port 47800, and guest Wi-Fi
+that isolates devices cannot work.
 
 ## Commands
 

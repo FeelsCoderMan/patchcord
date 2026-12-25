@@ -47,3 +47,30 @@ void device_list_remove_silent(DeviceList *list, int64_t now_ms)
         }
     }
 }
+
+void device_list_select(DeviceList *list, size_t place)
+{
+    if (place < list->count) {
+        list->has_selection = true;
+        list->selected_id = list->items[place].device.id;
+    }
+}
+
+size_t device_list_selected(const DeviceList *list)
+{
+    return list->has_selection ? find(list, list->selected_id) : list->count;
+}
+
+void device_list_select_next(DeviceList *list)
+{
+    size_t selected = device_list_selected(list);
+    device_list_select(list, selected == list->count ? 0 : selected + 1);
+}
+
+void device_list_select_previous(DeviceList *list)
+{
+    size_t selected = device_list_selected(list);
+    if (selected > 0) {
+        device_list_select(list, selected - 1);
+    }
+}

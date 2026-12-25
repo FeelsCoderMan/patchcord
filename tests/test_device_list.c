@@ -48,10 +48,43 @@ static void test_full(void)
     CHECK(list.count == 0);
 }
 
+static void test_select(void)
+{
+    DeviceList list = {0};
+    device_list_select_next(&list);
+    device_list_select_previous(&list);
+    CHECK(device_list_selected(&list) == list.count);
+
+    // Nothing is selected by itself, not even a device with id 0.
+    for (uint64_t id = 0; id < 3; id++) {
+        update(&list, DISCOVERY_ASK, id, 0);
+    }
+    CHECK(device_list_selected(&list) == list.count);
+
+    device_list_select_previous(&list);
+    CHECK(device_list_selected(&list) == 2);
+    device_list_select_next(&list); // Stays at the end.
+    CHECK(device_list_selected(&list) == 2);
+
+    // The same device stays selected when one above it leaves.
+    update(&list, DISCOVERY_BYE, 0, 0);
+    CHECK(device_list_selected(&list) == 1);
+    device_list_select_previous(&list);
+    device_list_select_previous(&list); // Stays at the start.
+    CHECK(device_list_selected(&list) == 0);
+
+    // When the selected device leaves, nothing takes its place.
+    update(&list, DISCOVERY_BYE, 1, 0);
+    CHECK(list.count == 1 && device_list_selected(&list) == list.count);
+    device_list_select_next(&list);
+    CHECK(device_list_selected(&list) == 0);
+}
+
 int main(void)
 {
     test_join_and_leave();
     test_silent();
     test_full();
+    test_select();
     return 0;
 }
