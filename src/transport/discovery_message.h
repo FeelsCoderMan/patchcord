@@ -19,15 +19,21 @@ typedef enum {
     DISCOVERY_BYE,     // The app is closing.
 } DiscoveryMessageKind;
 
+// Whose address a message holds.
+typedef enum {
+    DISCOVERY_SENDER,   // A received message: where it came from.
+    DISCOVERY_RECEIVER, // A message to send: where it goes.
+} DiscoveryAddressOwner;
+
 typedef struct {
     DiscoveryMessageKind kind;
-    // The device that sent the message. Only its address changes meaning:
-    // in a received message it is the sender's, in one to send it is the receiver's.
-    Device device;
+    DiscoveryAddressOwner address_owner;
+    Device device; // The device that sent the message. address_owner tells whose address it has.
 } DiscoveryMessage;
 
 // Writes a message into a datagram that is ready to send.
-void discovery_message_write(NetDatagram *out, const DiscoveryMessage *message);
+// False if the address is not the receiver's.
+bool discovery_message_write(NetDatagram *out, const DiscoveryMessage *message);
 
 // Reads a message from a datagram. False if Patchcord did not write it, or another version did.
 bool discovery_message_read(DiscoveryMessage *out, const NetDatagram *datagram);

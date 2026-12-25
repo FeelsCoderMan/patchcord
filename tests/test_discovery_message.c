@@ -5,13 +5,14 @@
 
 static const DiscoveryMessage EXAMPLE = {
     .kind = DISCOVERY_ANSWER,
+    .address_owner = DISCOVERY_RECEIVER,
     .device = {.id = 0x0123456789ABCDEF, .address = {NET_IP_LOOPBACK, 4000}, .name = "laptop"},
 };
 
 static NetDatagram example_datagram(void)
 {
     NetDatagram datagram;
-    discovery_message_write(&datagram, &EXAMPLE);
+    CHECK(discovery_message_write(&datagram, &EXAMPLE));
     return datagram;
 }
 
@@ -21,9 +22,13 @@ static void test_round_trip(void)
     DiscoveryMessage read;
     CHECK(discovery_message_read(&read, &datagram));
     CHECK(read.kind == EXAMPLE.kind);
+    CHECK(read.address_owner == DISCOVERY_SENDER);
     CHECK(read.device.id == EXAMPLE.device.id);
     CHECK(read.device.address.ip == NET_IP_LOOPBACK && read.device.address.port == 4000);
     CHECK(strcmp(read.device.name, "laptop") == 0);
+
+    // A received message has the sender's address, so it cannot be sent as it is.
+    CHECK(!discovery_message_write(&datagram, &read));
 }
 
 // Other programs on the network must never look like a device.

@@ -49,6 +49,22 @@ typedef struct {
     size_t received;
 } NetInput;
 
+// The size of the longest address as text, "255.255.255.255", with the zero at the end.
+#define NET_IP_TEXT_SIZE 16
+
+typedef struct {
+    char text[NET_IP_TEXT_SIZE];
+} NetIpText;
+
+// Reads an address: "127.0.0.1" gives 0x7F000001. False if the text is not a full address.
+bool net_ip_from_text(const char *text, uint32_t *out);
+
+// Writes an address: 0x7F000001 gives "127.0.0.1".
+NetIpText net_ip_to_text(uint32_t ip);
+
+// Gets the name of this computer, for example "fedora". False if it does not fit.
+bool net_computer_name(char *out, size_t size);
+
 // Prepares the system's network library. Call it once before anything else here.
 bool net_start(void);
 

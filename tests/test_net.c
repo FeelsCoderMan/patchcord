@@ -39,6 +39,17 @@ static void send_datagram(NetSocket from, NetAddress to, size_t size)
     CHECK(net_udp_send(from, &datagram) == NET_OK);
 }
 
+static void test_ip_text(void)
+{
+    uint32_t ip;
+    CHECK(net_ip_from_text("192.168.1.20", &ip) && ip == 0xC0A80114);
+    CHECK(strcmp(net_ip_to_text(ip).text, "192.168.1.20") == 0);
+    CHECK(strcmp(net_ip_to_text(NET_IP_BROADCAST).text, "255.255.255.255") == 0);
+    CHECK(!net_ip_from_text("", &ip));
+    CHECK(!net_ip_from_text("192.168.1", &ip));
+    CHECK(!net_ip_from_text("192.168.1.256", &ip));
+}
+
 static void test_udp_arrives(void)
 {
     NetSocket a, b;
@@ -179,6 +190,7 @@ static void test_tcp_ports(void)
 int main(void)
 {
     CHECK(net_start());
+    test_ip_text();
     test_udp_arrives();
     test_udp_nobody_there();
     test_tcp_arrives();

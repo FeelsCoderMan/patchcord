@@ -44,8 +44,11 @@ static void copy_clean_name(char *out, const unsigned char *name, size_t length)
     out[length] = '\0';
 }
 
-void discovery_message_write(NetDatagram *out, const DiscoveryMessage *message)
+bool discovery_message_write(NetDatagram *out, const DiscoveryMessage *message)
 {
+    if (message->address_owner != DISCOVERY_RECEIVER) {
+        return false;
+    }
     size_t name_length = strlen(message->device.name);
     out->address = message->device.address;
     out->size = NAME_AT + name_length;
@@ -54,6 +57,7 @@ void discovery_message_write(NetDatagram *out, const DiscoveryMessage *message)
     out->data[KIND_AT] = (unsigned char)message->kind;
     write_u64(out->data + ID_AT, message->device.id);
     memcpy(out->data + NAME_AT, message->device.name, name_length);
+    return true;
 }
 
 // Tells whether the bytes before the name are from this version of Patchcord.
@@ -71,6 +75,7 @@ bool discovery_message_read(DiscoveryMessage *out, const NetDatagram *datagram)
         return false;
     }
     out->kind = (DiscoveryMessageKind)datagram->data[KIND_AT];
+    out->address_owner = DISCOVERY_SENDER;
     out->device.id = read_u64(datagram->data + ID_AT);
     out->device.address = datagram->address;
     copy_clean_name(out->device.name, datagram->data + NAME_AT, datagram->size - NAME_AT);

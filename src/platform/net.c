@@ -25,6 +25,7 @@ typedef int IoResult;
 // On Windows, SO_REUSEADDR would let another program take over our port.
 #define LISTEN_OPTION  SO_EXCLUSIVEADDRUSE
 #else
+#include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -130,6 +131,30 @@ static bool finish_open(RawSocket fd, bool ok, NetSocket *out)
     }
     out->handle = (uintptr_t)fd;
     return true;
+}
+
+bool net_ip_from_text(const char *text, uint32_t *out)
+{
+    struct in_addr address;
+    if (inet_pton(AF_INET, text, &address) != 1) {
+        return false;
+    }
+    *out = ntohl(address.s_addr);
+    return true;
+}
+
+NetIpText net_ip_to_text(uint32_t ip)
+{
+    NetIpText result = {0};
+    struct in_addr address;
+    address.s_addr = htonl(ip);
+    inet_ntop(AF_INET, &address, result.text, sizeof result.text);
+    return result;
+}
+
+bool net_computer_name(char *out, size_t size)
+{
+    return gethostname(out, (IoSize)size) == 0 && memchr(out, '\0', size) != NULL;
 }
 
 bool net_start(void)
