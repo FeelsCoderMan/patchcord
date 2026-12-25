@@ -1,12 +1,15 @@
 // Everything about streams in the window: sharing our screen, and the viewer for the other one.
 #pragma once
 
+#include "platform/screen.h"
 #include "session/connector_thread.h"
 #include "viewer.h"
 
 // Start with everything set to 0.
 typedef struct {
     Viewer viewer;
+    Screen *screen;               // The monitor that we share. NULL if we do not.
+    bool asked;                   // The other device was asked to view it.
     bool hidden;                  // Our user went back to the files while the stream goes on.
     char digits[CODE_LENGTH + 1]; // The code that the user is typing.
     StreamRequestState sharing;   // As in the last update, to notice changes.

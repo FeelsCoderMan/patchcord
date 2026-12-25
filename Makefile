@@ -80,7 +80,8 @@ ifeq ($(TARGET),linux)
     APP          := $(BUILD_DIR)/patchcord
     # Shows the POSIX functions, which -std=c17 hides.
     CFLAGS       += -D_DEFAULT_SOURCE
-    LDFLAGS      := -lm
+    # libsystemd has sd-bus, which talks to the desktop.
+    LDFLAGS      := -lm -lsystemd
     APP_LDFLAGS  := -lX11
     VPX_FLAGS    += --target=x86_64-linux-gcc
     RAYLIB_FLAGS := PLATFORM_OS=LINUX GLFW_LINUX_ENABLE_WAYLAND=$(WAYLAND) GLFW_LINUX_ENABLE_X11=$(X11)

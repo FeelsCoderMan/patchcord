@@ -7,7 +7,7 @@ simple UI, to send files and share your screen without using the internet.
 
 ## Requirements
 
-**Fedora 44:** clang 22, lld 22, GNU Make 4.4, NASM and Perl. `make lint` and `make format` also
+**Fedora 44:** clang 22, lld 22, GNU Make 4.4, NASM, Perl and `systemd-devel`. `make lint` and `make format` also
 need `clang-tools-extra`.
 
 **Windows:** [MSYS2](https://www.msys2.org/). In its CLANG64 terminal, run
@@ -33,8 +33,8 @@ allow the local network in the settings of the VPN. Once connected, both can sen
 To send files, drop them on the window of a connected device and click Send. Type the new
 code on the other device. The files arrive in its Downloads folder and never replace others.
 
-To share your screen, click Share screen and type the code on the other device. For now, it
-shows a moving test picture. In the viewer, move the mouse to get the buttons. Back, or Escape,
+To share the screen of a Linux device, click Share screen, choose a monitor in the dialog of your
+desktop, and type the code on the other device. For now, it shows a moving test picture. In the viewer, move the mouse to get the buttons. Back, or Escape,
 returns to the files while the stream goes on.
 
 A code works for 60 seconds and allows 3 tries. To change that, set

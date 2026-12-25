@@ -47,16 +47,22 @@ static Button button_left_of(const Button *right, const char *text)
     return button;
 }
 
-static Button share_button(const ConnectorStatus *status)
+// Tells whether our user is choosing a monitor, waiting for the other user, or sharing.
+static bool is_sharing(const StreamScreen *screen, const ConnectorStatus *status)
+{
+    return screen->screen != NULL || is_open(status->sharing.state);
+}
+
+static Button share_button(const StreamScreen *screen, const ConnectorStatus *status)
 {
     Button disconnect = file_screen_disconnect_button();
     return button_left_of(&disconnect,
-                          is_open(status->sharing.state) ? "Stop sharing" : "Share screen");
+                          is_sharing(screen, status) ? "Stop sharing" : "Share screen");
 }
 
-static Button open_button(const ConnectorStatus *status)
+static Button open_button(const StreamScreen *screen, const ConnectorStatus *status)
 {
-    Button share = share_button(status);
+    Button share = share_button(screen, status);
     return button_left_of(&share, "Open viewer");
 }
 
@@ -118,11 +124,66 @@ static const char *notice_for(StreamRequestState state, bool sharing)
     }
 }
 
+static void forget_screen(StreamScreen *screen)
+{
+    screen_close(screen->screen);
+    screen->screen = NULL;
+    screen->asked = false;
+}
+
+static void start_sharing(StreamScreen *screen)
+{
+    screen->screen = screen_open();
+    screen->notice = screen->screen != NULL ? "Choose a monitor in the dialog."
+                                            : "Your desktop cannot share the screen.";
+}
+
+static void stop_sharing(StreamScreen *screen, ConnectorThread *thread)
+{
+    if (screen->asked) {
+        connector_thread_end_sharing(thread);
+    }
+    forget_screen(screen);
+    screen->notice = NULL;
+}
+
+// Asks the other device as soon as our user has chosen a monitor.
+static void update_screen_choice(StreamScreen *screen, ConnectorThread *thread)
+{
+    if (screen->screen == NULL) {
+        return;
+    }
+    ScreenState state = screen_update(screen->screen);
+    if (state == SCREEN_CHOOSING) {
+        return;
+    }
+    if (state == SCREEN_CHOSEN) {
+        if (!screen->asked) {
+            screen->notice = NULL;
+            screen->asked = connector_thread_share(thread);
+        }
+        return;
+    }
+    stop_sharing(screen, thread);
+    if (state == SCREEN_CANCELLED) {
+        screen->notice = "You did not choose a monitor.";
+    } else {
+        screen->notice = state == SCREEN_CLOSED ? "The desktop stopped sharing."
+                                                : "Your desktop cannot share the screen.";
+    }
+}
+
 static void notice_changes(StreamScreen *screen, const ConnectorStatus *status)
 {
     if (screen->sharing != status->sharing.state) {
         screen->sharing = status->sharing.state;
-        screen->notice = notice_for(screen->sharing, true);
+        const char *notice = notice_for(screen->sharing, true);
+        if (notice != NULL) {
+            screen->notice = notice;
+        }
+        if (!is_open(screen->sharing)) {
+            forget_screen(screen);
+        }
     }
     if (screen->viewing != status->viewing.state) {
         screen->viewing = status->viewing.state;
@@ -154,7 +215,7 @@ static void update_codes(StreamScreen *screen, const ConnectorStatus *status,
 {
     Button cancel = end_button(false);
     if (status->sharing.state == STREAM_REQUEST_SHOWING_CODE && button_clicked(&cancel)) {
-        connector_thread_end_sharing(thread);
+        stop_sharing(screen, thread);
     }
     Button reject = end_button(true);
     if (is_typing(status->viewing.state) && button_clicked(&reject)) {
@@ -191,16 +252,16 @@ static void update_viewer(StreamScreen *screen, ConnectorThread *thread)
 // True if the click was for one of the buttons above the files.
 static bool update_bar(StreamScreen *screen, const ConnectorStatus *status, ConnectorThread *thread)
 {
-    Button share = share_button(status);
-    if (button_clicked(&share)) {
-        if (is_open(status->sharing.state)) {
-            connector_thread_end_sharing(thread);
-        } else {
-            connector_thread_share(thread);
+    Button share = share_button(screen, status);
+    if (screen_is_supported() && button_clicked(&share)) {
+        if (screen->screen != NULL) {
+            stop_sharing(screen, thread);
+        } else if (!is_open(status->sharing.state)) {
+            start_sharing(screen);
         }
         return true;
     }
-    Button open = open_button(status);
+    Button open = open_button(screen, status);
     if (status->viewing.state == STREAM_REQUEST_APPROVED && button_clicked(&open)) {
         screen->hidden = false;
         return true;
@@ -212,6 +273,7 @@ bool stream_screen_update(StreamScreen *screen, const ConnectorStatus *status,
                           ConnectorThread *thread)
 {
     notice_changes(screen, status);
+    update_screen_choice(screen, thread);
     take_pictures(screen, thread);
     switch (stream_screen_mode(screen, status)) {
     case STREAM_SCREEN_CODES:
@@ -227,10 +289,12 @@ bool stream_screen_update(StreamScreen *screen, const ConnectorStatus *status,
 
 void stream_screen_draw_bar(const StreamScreen *screen, const ConnectorStatus *status)
 {
-    Button share = share_button(status);
-    button_draw(&share, true);
+    if (screen_is_supported()) {
+        Button share = share_button(screen, status);
+        button_draw(&share, true);
+    }
     if (status->viewing.state == STREAM_REQUEST_APPROVED) {
-        Button open = open_button(status);
+        Button open = open_button(screen, status);
         button_draw(&open, true);
     }
     if (screen->notice != NULL) {
@@ -301,5 +365,6 @@ void stream_screen_draw_viewer(const StreamScreen *screen, const ConnectorStatus
 void stream_screen_clear(StreamScreen *screen)
 {
     viewer_clear(&screen->viewer);
+    screen_close(screen->screen);
     *screen = (StreamScreen){0};
 }
