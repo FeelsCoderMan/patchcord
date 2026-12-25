@@ -1,4 +1,5 @@
-// Asks another device for a connection. Its user can reject.
+// Pairs two connected devices with a code. The code itself is never sent.
+// A try counts as soon as it starts, so every guess costs one.
 #pragma once
 
 #include "code.h"
@@ -9,11 +10,15 @@
 typedef enum {
     PAIRING_WAITING,  // For the other device.
     PAIRING_ASKING,   // Responder: the user must type the code or reject.
+    PAIRING_CHECKING, // A try is running.
+    PAIRING_APPROVED, // The code was right, and key is ready.
     PAIRING_REJECTED, // The other user said no.
     PAIRING_EXPIRED,
     PAIRING_NO_TRIES,
     PAIRING_FAILED, // The link broke, or the other device does not follow the rules.
 } PairingState;
+
+#define PAIRING_RANDOM_SIZE 16
 
 typedef struct {
     PairingState state;
@@ -21,8 +26,16 @@ typedef struct {
     Channel channel;
     Device self;
     Device other;
-    Code code;           // Requester: the code to show.
+    Code code;       // Requester: the code to show. Responder: the digits that were typed.
+    bool wrong_code; // Responder: the last code was wrong. The user may try again.
+    CpaceKey key;    // Only valid in PAIRING_APPROVED.
+
+    // The rest is only for pairing.c.
     NetDatagram request; // The exact bytes of REQUEST.
+    unsigned char session_id[2 * PAIRING_RANDOM_SIZE];
+    CpaceSecret secret;
+    CpaceMessages messages;
+    bool proof_sent;
 } Pairing;
 
 // The two devices and the connected socket between them.
@@ -37,6 +50,10 @@ bool pairing_request(Pairing *out, const PairingLink *link, const CodeRules *rul
 
 // Responder: waits for the request on a socket that was just accepted.
 void pairing_respond(Pairing *out, const PairingLink *link);
+
+// Responder: tries the digits that the user typed. False if they are not six digits
+// or this is not the moment. That costs no try.
+bool pairing_try_code(Pairing *pairing, const char *digits);
 
 // Responder: tells the requester that the user said no.
 void pairing_reject(Pairing *pairing);

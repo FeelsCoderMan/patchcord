@@ -5,6 +5,10 @@
 
 typedef enum {
     REQUEST = 1,
+    TRY,
+    SHARE,
+    PROOF,
+    APPROVED,
     REFUSED,
     REJECTED,
 } MessageKind;
@@ -25,12 +29,121 @@ static void send_parts(Pairing *pairing, MessageKind kind, CpaceBytes first, Cpa
     }
 }
 
-// Requester: tells the responder why there is no connection.
+static CpaceBytes session_id(const Pairing *pairing)
+{
+    return (CpaceBytes){pairing->session_id, sizeof pairing->session_id};
+}
+
+// Makes this device's CPace share. It ties the code to both devices and to this one try.
+static bool make_share(Pairing *pairing, CpaceMessage *own)
+{
+    // The request holds the requester's id and name. The responder's id comes after it.
+    unsigned char channel[sizeof pairing->request.data + sizeof(uint64_t)];
+    size_t size = pairing->request.size;
+    memcpy(channel, pairing->request.data, size);
+    uint64_t id = pairing->role == CPACE_REQUESTER ? pairing->other.id : pairing->self.id;
+    for (int shift = 56; shift >= 0; shift -= 8) {
+        channel[size++] = (unsigned char)(id >> shift);
+    }
+    CpaceInputs inputs = {
+        .code = {pairing->code.digits, CODE_LENGTH},
+        .channel = {channel, size},
+        .session_id = session_id(pairing),
+    };
+    return cpace_make_secret(&pairing->secret) && cpace_make_share(own, &pairing->secret, &inputs);
+}
+
+// Makes the key from both shares.
+static bool make_key(Pairing *pairing)
+{
+    CpaceSide side = {pairing->role, pairing->secret, session_id(pairing)};
+    bool ok = cpace_make_key(&pairing->key, &side, &pairing->messages);
+    sodium_memzero(&side, sizeof side);
+    sodium_memzero(&pairing->secret, sizeof pairing->secret);
+    return ok;
+}
+
+// Checks the other device's proof that it has the same key.
+static bool check_tag(const Pairing *pairing, const CpaceMessage *message, const void *received)
+{
+    CpaceTag tag;
+    memcpy(tag.bytes, received, sizeof tag.bytes);
+    CpaceTag expected = cpace_make_tag(&pairing->key, session_id(pairing), message);
+    return cpace_same_tag(&tag, &expected);
+}
+
+// Requester: tells the responder why there is no connection, or that it may try again.
 static void refuse(Pairing *pairing, CodeState reason)
 {
     unsigned char byte = (unsigned char)reason;
-    pairing->state = reason == CODE_EXPIRED ? PAIRING_EXPIRED : PAIRING_NO_TRIES;
+    pairing->state = reason == CODE_OPEN      ? PAIRING_WAITING
+                     : reason == CODE_EXPIRED ? PAIRING_EXPIRED
+                                              : PAIRING_NO_TRIES;
     send_parts(pairing, REFUSED, (CpaceBytes){&byte, 1}, (CpaceBytes){0});
+}
+
+// Requester: a try starts. Uses up one try and answers with a share.
+static bool on_try(Pairing *pairing, const ChannelMessage *message, int64_t now_ms)
+{
+    if (pairing->state != PAIRING_WAITING || message->size != PAIRING_RANDOM_SIZE) {
+        return false;
+    }
+    if (!code_start_try(&pairing->code, now_ms)) {
+        refuse(pairing, code_state(&pairing->code, now_ms));
+        return true;
+    }
+    unsigned char *own_random = pairing->session_id + PAIRING_RANDOM_SIZE;
+    memcpy(pairing->session_id, message->data, PAIRING_RANDOM_SIZE);
+    randombytes_buf(own_random, PAIRING_RANDOM_SIZE);
+    CpaceMessage *own = &pairing->messages.requester;
+    if (!make_share(pairing, own)) {
+        return false;
+    }
+    pairing->state = PAIRING_CHECKING;
+    send_parts(pairing, SHARE, (CpaceBytes){own_random, PAIRING_RANDOM_SIZE},
+               (CpaceBytes){own->share, sizeof own->share});
+    return true;
+}
+
+// Responder: the requester's share came. Answers with our share and the proof.
+static bool on_share(Pairing *pairing, const ChannelMessage *message)
+{
+    if (pairing->state != PAIRING_CHECKING || pairing->proof_sent ||
+        message->size != PAIRING_RANDOM_SIZE + CPACE_SHARE_SIZE) {
+        return false;
+    }
+    CpaceMessage *own = &pairing->messages.responder;
+    memcpy(pairing->session_id + PAIRING_RANDOM_SIZE, message->data, PAIRING_RANDOM_SIZE);
+    memcpy(pairing->messages.requester.share, message->data + PAIRING_RANDOM_SIZE,
+           CPACE_SHARE_SIZE);
+    if (!make_share(pairing, own) || !make_key(pairing)) {
+        return false;
+    }
+    CpaceTag tag = cpace_make_tag(&pairing->key, session_id(pairing), own);
+    pairing->proof_sent = true;
+    send_parts(pairing, PROOF, (CpaceBytes){own->share, sizeof own->share},
+               (CpaceBytes){tag.bytes, sizeof tag.bytes});
+    return true;
+}
+
+// Requester: decides whether the typed code was right.
+static bool on_proof(Pairing *pairing, const ChannelMessage *message, int64_t now_ms)
+{
+    if (pairing->state != PAIRING_CHECKING || message->size != CPACE_SHARE_SIZE + CPACE_TAG_SIZE) {
+        return false;
+    }
+    CpaceMessage *other = &pairing->messages.responder;
+    memcpy(other->share, message->data, CPACE_SHARE_SIZE);
+    bool right = make_key(pairing) && check_tag(pairing, other, message->data + CPACE_SHARE_SIZE);
+    CodeState state = code_finish_try(&pairing->code, right, now_ms);
+    if (state != CODE_APPROVED) {
+        refuse(pairing, state);
+        return true;
+    }
+    CpaceTag tag = cpace_make_tag(&pairing->key, session_id(pairing), &pairing->messages.requester);
+    pairing->state = PAIRING_APPROVED;
+    send_parts(pairing, APPROVED, (CpaceBytes){tag.bytes, sizeof tag.bytes}, (CpaceBytes){0});
+    return true;
 }
 
 // Responder: a request came. Shows who asks; the name is cleaned while reading.
@@ -48,13 +161,29 @@ static bool on_request(Pairing *pairing, const ChannelMessage *message)
     return true;
 }
 
-// Responder: the code no longer works.
+// Responder: the requester says that the code was right, and must prove it too.
+static bool on_approved(Pairing *pairing, const ChannelMessage *message)
+{
+    if (pairing->state != PAIRING_CHECKING || !pairing->proof_sent ||
+        message->size != CPACE_TAG_SIZE ||
+        !check_tag(pairing, &pairing->messages.requester, message->data)) {
+        return false;
+    }
+    pairing->state = PAIRING_APPROVED;
+    return true;
+}
+
+// Responder: the code was wrong, or it no longer works.
 static bool on_refused(Pairing *pairing, const ChannelMessage *message)
 {
     if (message->size != 1) {
         return false;
     }
     switch (message->data[0]) {
+    case CODE_OPEN:
+        pairing->wrong_code = true;
+        pairing->state = PAIRING_ASKING;
+        return true;
     case CODE_EXPIRED:
         pairing->state = PAIRING_EXPIRED;
         return true;
@@ -67,10 +196,14 @@ static bool on_refused(Pairing *pairing, const ChannelMessage *message)
 }
 
 // Gives a message to the function for its kind. False if this device should not get it now.
-static bool handle(Pairing *pairing, const ChannelMessage *message)
+static bool handle(Pairing *pairing, const ChannelMessage *message, int64_t now_ms)
 {
     if (pairing->role == CPACE_REQUESTER) {
         switch (message->kind) {
+        case TRY:
+            return on_try(pairing, message, now_ms);
+        case PROOF:
+            return on_proof(pairing, message, now_ms);
         case REJECTED:
             pairing->state = PAIRING_REJECTED;
             return true;
@@ -81,6 +214,10 @@ static bool handle(Pairing *pairing, const ChannelMessage *message)
     switch (message->kind) {
     case REQUEST:
         return on_request(pairing, message);
+    case SHARE:
+        return on_share(pairing, message);
+    case APPROVED:
+        return on_approved(pairing, message);
     case REFUSED:
         return on_refused(pairing, message);
     default:
@@ -91,7 +228,7 @@ static bool handle(Pairing *pairing, const ChannelMessage *message)
 // Tells whether the pairing still goes on.
 static bool is_running(const Pairing *pairing)
 {
-    return pairing->state <= PAIRING_ASKING;
+    return pairing->state <= PAIRING_CHECKING;
 }
 
 // Fills in what both roles start with.
@@ -123,6 +260,22 @@ void pairing_respond(Pairing *out, const PairingLink *link)
     start(out, link, CPACE_RESPONDER);
 }
 
+bool pairing_try_code(Pairing *pairing, const char *digits)
+{
+    if (pairing->state != PAIRING_ASKING || strlen(digits) != CODE_LENGTH ||
+        strspn(digits, "0123456789") != CODE_LENGTH || sodium_init() < 0) {
+        return false;
+    }
+    memcpy(pairing->code.digits, digits, CODE_LENGTH + 1);
+    randombytes_buf(pairing->session_id, PAIRING_RANDOM_SIZE);
+    pairing->wrong_code = false;
+    pairing->proof_sent = false;
+    pairing->state = PAIRING_CHECKING;
+    send_parts(pairing, TRY, (CpaceBytes){pairing->session_id, PAIRING_RANDOM_SIZE},
+               (CpaceBytes){0});
+    return true;
+}
+
 void pairing_reject(Pairing *pairing)
 {
     if (pairing->state == PAIRING_ASKING) {
@@ -139,7 +292,7 @@ void pairing_update(Pairing *pairing, int64_t now_ms)
         if (result == NET_AGAIN) {
             break;
         }
-        if (result != NET_OK || !handle(pairing, &message)) {
+        if (result != NET_OK || !handle(pairing, &message, now_ms)) {
             pairing->state = PAIRING_FAILED;
         }
     }

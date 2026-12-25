@@ -45,16 +45,68 @@ static void stop(Pair *pair)
     pairing_close(&pair->responder);
 }
 
+// Types a code and waits for the result on the responder.
+static void type_code(Pair *pair, const char *digits)
+{
+    CHECK(pairing_try_code(&pair->responder, digits));
+    run_while(pair, PAIRING_CHECKING, 0);
+}
+
+// Types a code that is wrong by one digit.
+static void type_wrong_code(Pair *pair)
+{
+    char digits[CODE_LENGTH + 1];
+    memcpy(digits, pair->requester.code.digits, sizeof digits);
+    digits[5] = digits[5] == '9' ? '0' : (char)(digits[5] + 1);
+    type_code(pair, digits);
+}
+
 static void check_states(const Pair *pair, PairingState expected)
 {
     CHECK(pair->requester.state == expected);
     CHECK(pair->responder.state == expected);
 }
 
+static void test_right_code(void)
+{
+    Pair *pair = start(DESKTOP);
+    CHECK(!pairing_try_code(&pair->responder, "12345"));
+    CHECK(!pairing_try_code(&pair->responder, "12345a"));
+    CHECK(!pairing_try_code(&pair->responder, "1234567"));
+
+    type_wrong_code(pair);
+    CHECK(pair->responder.state == PAIRING_ASKING && pair->responder.wrong_code);
+    CHECK(pair->requester.state == PAIRING_WAITING);
+
+    type_code(pair, pair->requester.code.digits);
+    check_states(pair, PAIRING_APPROVED);
+    CHECK(memcmp(&pair->requester.key, &pair->responder.key, sizeof(CpaceKey)) == 0);
+    stop(pair);
+}
+
+static void test_no_tries(void)
+{
+    Pair *pair = start(DESKTOP);
+    for (int i = 0; i < RULES.max_attempts; i++) {
+        CHECK(pair->responder.state == PAIRING_ASKING);
+        type_wrong_code(pair);
+    }
+    check_states(pair, PAIRING_NO_TRIES);
+    CHECK(!pairing_try_code(&pair->responder, pair->requester.code.digits));
+    stop(pair);
+}
+
 static void test_expired(void)
 {
     Pair *pair = start(DESKTOP);
     run_while(pair, PAIRING_ASKING, 60000);
+    check_states(pair, PAIRING_EXPIRED);
+    stop(pair);
+
+    // The right code, but too late.
+    pair = start(DESKTOP);
+    CHECK(pairing_try_code(&pair->responder, pair->requester.code.digits));
+    run_while(pair, PAIRING_CHECKING, 60000);
     check_states(pair, PAIRING_EXPIRED);
     stop(pair);
 }
@@ -69,6 +121,15 @@ static void test_reject(void)
     stop(pair);
 }
 
+// The right code does not help a device that is not the one the user chose.
+static void test_other_device(void)
+{
+    Pair *pair = start((Device){.id = 3, .name = "desktop"});
+    type_code(pair, pair->requester.code.digits);
+    CHECK(pair->responder.state == PAIRING_ASKING && pair->responder.wrong_code);
+    stop(pair);
+}
+
 static void test_broken_link(void)
 {
     // The requester goes away.
@@ -79,10 +140,10 @@ static void test_broken_link(void)
     CHECK(pair->responder.state == PAIRING_FAILED);
     pairing_close(&pair->responder);
 
-    // The requester gets a message that only a requester may send.
+    // The responder claims to have proof before it started a try.
     pair = start(DESKTOP);
-    static const ChannelMessage wrong = {.kind = 1};
-    CHECK(channel_send(&pair->responder.channel, &wrong) == NET_OK);
+    static const ChannelMessage early = {.kind = 4, .size = CPACE_SHARE_SIZE + CPACE_TAG_SIZE};
+    CHECK(channel_send(&pair->responder.channel, &early) == NET_OK);
     wait_ready(pair->requester.channel.socket, false);
     pairing_update(&pair->requester, 0);
     CHECK(pair->requester.state == PAIRING_FAILED);
@@ -92,8 +153,11 @@ static void test_broken_link(void)
 int main(void)
 {
     CHECK(net_start());
+    test_right_code();
+    test_no_tries();
     test_expired();
     test_reject();
+    test_other_device();
     test_broken_link();
     net_stop();
     return 0;
