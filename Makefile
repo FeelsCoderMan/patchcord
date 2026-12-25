@@ -6,6 +6,13 @@ else
 endif
 TARGET ?= $(HOST)
 
+# Uses all processor cores. "make clean build" must still clean first.
+ifeq ($(filter clean clean-all,$(MAKECMDGOALS)),)
+    MAKEFLAGS += -j$(shell nproc)
+else
+    .NOTPARALLEL:
+endif
+
 BUILD_DIR      := build/$(TARGET)
 RAYLIB_DIR     := $(BUILD_DIR)/raylib
 RAYLIB_LIB     := $(RAYLIB_DIR)/src/libraylib.a
@@ -46,6 +53,11 @@ ALL_FILES := $(HEADERS) $(wildcard $(UI_DIRS:=/*.c) $(CORE_DIRS:=/*.c) tests/*.c
 # Every tests/test_*.c is a program of its own.
 TEST_DIR := $(BUILD_DIR)/tests
 
+# Every source file is compiled once, for the app and all tests.
+OBJ_DIR  := $(BUILD_DIR)/obj
+OBJ      := $(SRC:src/%.c=$(OBJ_DIR)/%.o)
+CORE_OBJ := $(CORE_SRC:src/%.c=$(OBJ_DIR)/%.o)
+
 ifeq ($(TARGET),linux)
     # The app supports both and picks the right one when it starts.
     WAYLAND ?= TRUE
@@ -82,7 +94,7 @@ TESTS := $(patsubst tests/%.c,$(TEST_DIR)/%$(EXE),$(wildcard tests/test_*.c))
 # Finds memory errors and undefined behaviour while the tests run.
 SANITIZE_FLAGS := -fsanitize=address,undefined -fno-sanitize-recover=all
 
-.PHONY: build run test sanitize lint format clean
+.PHONY: build run test sanitize lint format clean clean-all
 
 build: $(APP)
 
@@ -100,7 +112,8 @@ sanitize: $(RAYLIB_LIB) $(SODIUM_LIB)
 ifneq ($(TARGET),linux)
 	$(error make sanitize works only on Linux)
 endif
-	$(MAKE) test TEST_DIR=$(BUILD_DIR)/sanitized CFLAGS="$(CFLAGS) $(SANITIZE_FLAGS)"
+	$(MAKE) test TEST_DIR=$(BUILD_DIR)/sanitized OBJ_DIR=$(BUILD_DIR)/sanitized/obj \
+		CFLAGS="$(CFLAGS) $(SANITIZE_FLAGS)"
 
 # The settings are in .clang-tidy and .clang-format. The libraries are needed for their headers.
 lint: $(RAYLIB_LIB) $(SODIUM_LIB)
@@ -110,15 +123,29 @@ lint: $(RAYLIB_LIB) $(SODIUM_LIB)
 format:
 	clang-format -i $(ALL_FILES)
 
+# Keeps the libraries, because they take minutes on Windows and do not change.
 clean:
+	rm -rf $(APP) $(OBJ_DIR) $(TEST_DIR) $(BUILD_DIR)/sanitized
+
+clean-all:
 	rm -rf build
 
-$(APP): $(SRC) $(RAYLIB_LIB) $(SODIUM_LIB) $(HEADERS) $(FONT)
-	$(CC) $(CFLAGS) $(SRC) $(RAYLIB_LIB) $(SODIUM_LIB) -o $@ $(LDFLAGS) $(APP_LDFLAGS)
+$(APP): $(OBJ) $(RAYLIB_LIB) $(SODIUM_LIB)
+	$(CC) $(CFLAGS) $(OBJ) $(RAYLIB_LIB) $(SODIUM_LIB) -o $@ $(LDFLAGS) $(APP_LDFLAGS)
 
-$(TEST_DIR)/%$(EXE): tests/%.c $(CORE_SRC) $(SODIUM_LIB) $(HEADERS)
+# The libraries come first, because their headers are needed.
+$(OBJ_DIR)/%.o: src/%.c Makefile | $(RAYLIB_LIB) $(SODIUM_LIB)
 	mkdir -p $(@D)
-	$(CC) $(CFLAGS) $< $(CORE_SRC) $(SODIUM_LIB) -o $@ $(LDFLAGS)
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+$(OBJ_DIR)/ui/text.o: $(FONT)
+
+# Written by -MMD: the headers that each file includes.
+-include $(OBJ:.o=.d)
+
+$(TEST_DIR)/%$(EXE): tests/%.c $(CORE_OBJ) $(SODIUM_LIB) $(HEADERS)
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) $< $(CORE_OBJ) $(SODIUM_LIB) -o $@ $(LDFLAGS)
 
 $(RAYLIB_LIB): $(RAYLIB_ARCHIVE)
 	mkdir -p $(RAYLIB_DIR)

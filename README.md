@@ -45,11 +45,12 @@ The commands are the same on both systems.
 | `make lint`                 | Checks the code for bugs, risky code and formatting        |
 | `make format`               | Formats the code                                           |
 | `make sanitize`             | Runs the tests and finds memory errors (Linux only)        |
-| `make clean`                | Deletes everything that was built                          |
+| `make clean`                | Deletes what was built, but keeps the libraries            |
+| `make clean-all`            | Deletes the libraries too                                  |
 | `make build TARGET=windows` | Builds the Windows app on Linux (needs MinGW-w64 and LLVM) |
 | `make test TARGET=windows`  | Runs the Windows tests on Linux (also needs Wine)          |
 
-On Linux, the app supports Wayland and X11. To leave one out, run `make clean`, then
+On Linux, the app supports Wayland and X11. To leave one out, run `make clean-all`, then
 `make build X11=FALSE` or `make build WAYLAND=FALSE`.
 
 ## License
