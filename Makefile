@@ -16,13 +16,15 @@ RAYLIB_SHA256  := df7a13129b1bec9e73a6962efff170beba310ee6eab8f94cd000b7316b4db5
 CC     := clang
 # -isystem hides warnings from raylib's header, not from our code.
 CFLAGS := -std=c17 -O2 -g -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror \
-          -isystem $(RAYLIB_DIR)/src
+          -Isrc -isystem $(RAYLIB_DIR)/src
 
+# Everything but the UI, so the tests can use it without raylib.
+CORE_DIRS := src/app src/transport src/platform
 # Files ending in _linux.c or _windows.c are built only for that system.
-PLATFORM_SRC := $(filter-out %_linux.c %_windows.c,$(wildcard src/platform/*.c)) \
-                $(wildcard src/platform/*_$(TARGET).c)
-SRC          := $(wildcard src/*.c) $(PLATFORM_SRC)
-HEADERS      := $(wildcard src/*.h src/platform/*.h tests/*.h)
+CORE_SRC  := $(filter-out %_linux.c %_windows.c,$(wildcard $(CORE_DIRS:=/*.c))) \
+             $(wildcard $(CORE_DIRS:=/*_$(TARGET).c))
+SRC       := $(wildcard src/*.c) $(CORE_SRC)
+HEADERS   := $(wildcard src/*.h $(CORE_DIRS:=/*.h) tests/*.h)
 
 # Every tests/test_*.c is a program of its own.
 TEST_DIR := $(BUILD_DIR)/tests
@@ -77,9 +79,9 @@ clean:
 $(APP): $(SRC) $(RAYLIB_LIB) $(HEADERS)
 	$(CC) $(CFLAGS) $(SRC) $(RAYLIB_LIB) -o $@ $(LDFLAGS) $(APP_LDFLAGS)
 
-$(TEST_DIR)/%$(EXE): tests/%.c $(PLATFORM_SRC) $(HEADERS)
+$(TEST_DIR)/%$(EXE): tests/%.c $(CORE_SRC) $(HEADERS)
 	mkdir -p $(@D)
-	$(CC) $(CFLAGS) -Isrc $< $(PLATFORM_SRC) -o $@ $(LDFLAGS)
+	$(CC) $(CFLAGS) $< $(CORE_SRC) -o $@ $(LDFLAGS)
 
 $(RAYLIB_LIB): $(RAYLIB_ARCHIVE)
 	mkdir -p $(RAYLIB_DIR)
