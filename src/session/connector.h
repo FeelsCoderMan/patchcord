@@ -40,6 +40,7 @@ typedef struct {
     bool wrong_code;
     size_t count;
     uint64_t total_size;
+    size_t failed; // How many files are missing in FILE_REQUEST_DONE.
 } FileStatus;
 
 // Everything the UI needs to show.

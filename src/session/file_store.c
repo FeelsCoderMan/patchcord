@@ -60,7 +60,7 @@ bool file_saver_open(FileSaver *out, const char *folder, const FileEntry *file)
 {
     *out = (FileSaver){.left = file->size};
     memcpy(out->name, file->name, sizeof out->name);
-    if (strlen(folder) >= sizeof out->folder.text) {
+    if (folder[0] == '\0' || strlen(folder) >= sizeof out->folder.text) {
         return false;
     }
     memcpy(out->folder.text, folder, strlen(folder) + 1);

@@ -99,8 +99,11 @@ static void type_wrong_code(Side *from, Side *to)
 static void approve(Pair *pair, Side *from, Side *to)
 {
     CHECK(try_code(&to->files.receiving, from->files.sending.code.digits));
-    run_until(pair, &to->files.receiving, FILE_REQUEST_APPROVED);
-    CHECK(from->files.sending.state == FILE_REQUEST_APPROVED);
+    // These files do not exist, so all of them are skipped.
+    run_until(pair, &from->files.sending, FILE_REQUEST_DONE);
+    CHECK(to->files.receiving.state == FILE_REQUEST_DONE);
+    CHECK(from->files.sending.transfer.failed == from->files.sending.batch.count);
+    CHECK(to->files.receiving.transfer.failed == from->files.sending.batch.count);
 }
 
 static void test_approve(void)
@@ -116,7 +119,8 @@ static void test_approve(void)
     approve(pair, &pair->a, &pair->b);
     approve(pair, &pair->b, &pair->a);
 
-    // Nothing new starts while files are approved, and never with an empty list.
+    // Nothing new starts while another request goes on, and never with an empty list.
+    ask(pair, &pair->a, &pair->b, 1);
     FileBatch batch = {0};
     CHECK(!file_request_start(&pair->a.files.sending, &batch, &RULES));
     CHECK(file_batch_add(&batch, &(FileEntry){.name = "late"}));

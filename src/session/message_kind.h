@@ -10,7 +10,12 @@ typedef enum {
     MESSAGE_FILE_APPROVED,
     MESSAGE_FILE_REFUSED, // The code was wrong, or it no longer works.
     MESSAGE_FILE_CANCEL,
+    MESSAGE_FILE_DATA,
+    MESSAGE_FILE_END,     // The checksum of a file that was sent completely.
+    MESSAGE_FILE_SKIPPED, // This file cannot be read. The next one follows.
     // From the device that would receive them.
     MESSAGE_FILE_TRY, // The code that its user typed.
     MESSAGE_FILE_REJECT,
+    MESSAGE_FILE_SAVED,  // The last file arrived. Tells how many failed.
+    MESSAGE_FILE_FAILED, // Files cannot be saved there.
 } MessageKind;

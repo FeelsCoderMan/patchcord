@@ -171,6 +171,9 @@ static void update_pairing(Connector *connector)
     case PAIRING_APPROVED:
         connection_open(&connector->connection, pairing, clock_now_ms());
         connector->status.code = (Code){0};
+        if (!path_downloads(&connector->files.folder)) {
+            connector->files.folder.text[0] = '\0'; // Saving fails, but sending works.
+        }
         set_state(connector, CONNECTOR_CONNECTED);
         return;
     default:
@@ -227,6 +230,7 @@ static bool update_file_status(FileStatus *status, const FileRequest *request)
         .wrong_code = request->wrong_code,
         .count = request->batch.count,
         .total_size = file_batch_total(&request->batch),
+        .failed = request->transfer.failed,
     };
     if (request->state == FILE_REQUEST_SHOWING_CODE) {
         status->code = request->code;
@@ -292,7 +296,9 @@ static bool socket_in_use(const Connector *connector, NetWaitItem *out)
     *out = (NetWaitItem){
         .socket = channel->socket,
         .want_read = true,
-        .want_write = channel->outgoing_size > 0,
+        .want_write = channel->outgoing_size > 0 ||
+                      (connector->connection.state == CONNECTION_OPEN &&
+                       file_request_wants_to_send(&connector->files.sending)),
     };
     return true;
 }

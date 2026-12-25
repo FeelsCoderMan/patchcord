@@ -101,10 +101,10 @@ static bool same(FileBatchDigest a, FileBatchDigest b)
 
 static void test_digest(void)
 {
-    static const FileEntry files[] = {{"a", 1}, {"b", 2}};
-    static const FileEntry swapped[] = {{"b", 2}, {"a", 1}};
-    static const FileEntry renamed[] = {{"a", 1}, {"c", 2}};
-    static const FileEntry resized[] = {{"a", 1}, {"b", 3}};
+    static const FileEntry files[] = {{.name = "a", .size = 1}, {.name = "b", .size = 2}};
+    static const FileEntry swapped[] = {{.name = "b", .size = 2}, {.name = "a", .size = 1}};
+    static const FileEntry renamed[] = {{.name = "a", .size = 1}, {.name = "c", .size = 2}};
+    static const FileEntry resized[] = {{.name = "a", .size = 1}, {.name = "b", .size = 3}};
     FileBatchDigest digest = digest_of(files, 2);
     CHECK(same(digest, digest_of(files, 2)));
     CHECK(!same(digest, digest_of(files, 1)));
@@ -132,13 +132,16 @@ static void test_copy_and_total(void)
     FileBatch copy = {0};
     CHECK(file_batch_copy(&copy, &batch) && copy.count == 0);
     CHECK(file_batch_total(&batch) == 0);
-    CHECK(file_batch_add(&batch, &(FileEntry){"a", 5}));
-    CHECK(file_batch_add(&batch, &(FileEntry){"b", 7}));
+    CHECK(file_batch_add(&batch, &(FileEntry){.name = "a", .size = 5}));
+    CHECK(file_batch_add(&batch, &(FileEntry){.name = "b", .size = 7}));
     CHECK(file_batch_total(&batch) == 12);
+    CHECK(file_batch_add(&batch, &(FileEntry){.name = "d", .path = "/home/me/d"}));
     CHECK(file_batch_copy(&copy, &batch));
+    CHECK(copy.files[2].path != batch.files[2].path);
+    CHECK(strcmp(copy.files[2].path, "/home/me/d") == 0);
     CHECK(same(file_batch_digest(&copy), file_batch_digest(&batch)));
-    CHECK(file_batch_add(&copy, &(FileEntry){"c", UINT64_MAX}));
-    CHECK(batch.count == 2 && file_batch_total(&copy) == UINT64_MAX);
+    CHECK(file_batch_add(&copy, &(FileEntry){.name = "c", .size = UINT64_MAX}));
+    CHECK(batch.count == 3 && file_batch_total(&copy) == UINT64_MAX);
     file_batch_clear(&batch);
     file_batch_clear(&copy);
 }

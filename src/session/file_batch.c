@@ -141,27 +141,41 @@ static bool make_room(FileBatch *batch)
     return true;
 }
 
+// Returns a copy that must be freed. NULL if there is no memory.
+static char *copy_text(const char *text)
+{
+    size_t size = strlen(text) + 1;
+    char *copy = malloc(size);
+    if (copy != NULL) {
+        memcpy(copy, text, size);
+    }
+    return copy;
+}
+
 bool file_batch_add(FileBatch *batch, const FileEntry *file)
 {
     if (batch->count >= FILE_BATCH_MAX || !is_clean(file->name) || !make_room(batch)) {
         return false;
     }
-    batch->files[batch->count++] = *file;
+    FileEntry copy = *file;
+    if (file->path != NULL) {
+        copy.path = copy_text(file->path);
+        if (copy.path == NULL) {
+            return false;
+        }
+    }
+    batch->files[batch->count++] = copy;
     return true;
 }
 
 bool file_batch_copy(FileBatch *out, const FileBatch *batch)
 {
-    if (batch->count == 0) {
-        return true;
+    for (size_t i = 0; i < batch->count; i++) {
+        if (!file_batch_add(out, &batch->files[i])) {
+            file_batch_clear(out);
+            return false;
+        }
     }
-    out->files = malloc(batch->count * sizeof *out->files);
-    if (out->files == NULL) {
-        return false;
-    }
-    memcpy(out->files, batch->files, batch->count * sizeof *out->files);
-    out->count = batch->count;
-    out->capacity = batch->count;
     return true;
 }
 
@@ -177,6 +191,9 @@ uint64_t file_batch_total(const FileBatch *batch)
 
 void file_batch_clear(FileBatch *batch)
 {
+    for (size_t i = 0; i < batch->count; i++) {
+        free((char *)batch->files[i].path);
+    }
     free(batch->files);
     *batch = (FileBatch){0};
 }

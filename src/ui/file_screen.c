@@ -97,13 +97,14 @@ static bool can_cancel(FileRequestState state)
 // Tells whether the list of the other device is worth showing.
 static bool shows_offer(FileRequestState state)
 {
-    return state >= FILE_REQUEST_ASKING && state <= FILE_REQUEST_APPROVED;
+    return state >= FILE_REQUEST_ASKING && state <= FILE_REQUEST_DONE;
 }
 
 // Adds a dropped file. False for folders, and for names that are too long.
 static bool choose_file(FileScreen *screen, const char *path)
 {
     FileEntry file;
+    file.path = path;
     return path_file_size(path, &file.size) && file_name_clean(file.name, path_file_name(path)) &&
            file_batch_add(&screen->chosen, &file);
 }
@@ -143,6 +144,7 @@ static void update_sending(FileScreen *screen, const ConnectorStatus *status,
         return;
     }
     if (button_clicked(&send)) {
+        screen->skipped = 0; // From now on, the text tells how sending goes.
         // The window keeps its own list to show it.
         FileBatch copy = {0};
         if (!file_batch_copy(&copy, &screen->chosen) ||
@@ -208,9 +210,16 @@ void file_screen_clear(FileScreen *screen)
 }
 
 // Tells why a request is over. NULL if it is not.
-static const char *ending(FileRequestState state, bool sending)
+static const char *ending(const FileStatus *files, bool sending)
 {
-    switch (state) {
+    switch (files->state) {
+    case FILE_REQUEST_DONE:
+        if (files->failed > 0) {
+            return TextFormat("Done. Files that failed: %zu", files->failed);
+        }
+        return sending ? "All files were sent." : "All files are in Downloads.";
+    case FILE_REQUEST_FAILED:
+        return sending ? "The other device cannot save them." : "Cannot save files in Downloads.";
     case FILE_REQUEST_REJECTED:
         return sending ? "The other user said no." : "You rejected the files.";
     case FILE_REQUEST_CANCELLED:
@@ -241,7 +250,7 @@ static void draw_panel(const Panel *panel, const char *heading, const char *text
 
 static const char *sending_text(const FileScreen *screen, const FileStatus *files, int64_t now_ms)
 {
-    const char *why = ending(files->state, true);
+    const char *why = ending(files, true);
     if (files->state == FILE_REQUEST_LISTING) {
         return "Sending the list.";
     }
@@ -250,7 +259,7 @@ static const char *sending_text(const FileScreen *screen, const FileStatus *file
                           code_seconds_left(&files->code, now_ms));
     }
     if (files->state == FILE_REQUEST_APPROVED) {
-        return "Approved. Sending comes later.";
+        return "Sending the files.";
     }
     if (screen->skipped > 0) {
         return TextFormat("Skipped, not a normal file: %zu", screen->skipped);
@@ -282,7 +291,7 @@ static void draw_sending(const FileScreen *screen, const ConnectorStatus *status
 
 static const char *receiving_text(const FileStatus *files, int64_t now_ms)
 {
-    const char *why = ending(files->state, false);
+    const char *why = ending(files, false);
     switch (files->state) {
     case FILE_REQUEST_ASKING:
         return TextFormat("%s %d s",
@@ -291,7 +300,7 @@ static const char *receiving_text(const FileStatus *files, int64_t now_ms)
     case FILE_REQUEST_CHECKING:
         return "Checking the code.";
     case FILE_REQUEST_APPROVED:
-        return "Approved. Receiving comes later.";
+        return "Receiving the files.";
     default:
         return why != NULL ? why : "Nothing to receive.";
     }

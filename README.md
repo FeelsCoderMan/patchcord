@@ -26,6 +26,9 @@ press Enter. Your device shows a code. Type it on the other device to connect th
 device is missing, type its IP address and press Enter. The firewall of both devices must
 allow UDP and TCP port 47800, and guest Wi-Fi that isolates devices cannot work.
 
+To send files, drop them on the window of a connected device and click Send. Type the new
+code on the other device. The files arrive in its Downloads folder and never replace others.
+
 A code works for 60 seconds and allows 3 tries. To change that, set
 `PATCHCORD_CODE_TTL_SECONDS` (10 to 600) or `PATCHCORD_CODE_MAX_ATTEMPTS` (1 to 10) on the
 device that shows the code.

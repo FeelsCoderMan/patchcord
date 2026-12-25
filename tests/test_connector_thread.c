@@ -71,19 +71,20 @@ static void test_connect_and_stop(void)
     // One device wants to send files. The list comes before the status that asks for the code.
     FileBatch files = {0};
     FileBatch shown = {0};
-    CHECK(file_batch_add(&files, &(FileEntry){"a.txt", 5}));
+    CHECK(file_batch_add(&files, &(FileEntry){.name = "a.txt", .size = 5}));
     CHECK(connector_thread_send_files(requester, &files) && files.count == 0);
     CHECK(next_files(responder, false, FILE_REQUEST_ASKING).total_size == 5);
     CHECK(connector_thread_next_list(responder, &shown) && shown.count == 1);
     code = next_files(requester, true, FILE_REQUEST_SHOWING_CODE).code;
     FileBatchDigest seen = file_batch_digest(&shown);
     CHECK(connector_thread_try_file_code(responder, code.digits, &seen));
-    next_files(responder, false, FILE_REQUEST_APPROVED);
-    next_files(requester, true, FILE_REQUEST_APPROVED);
+    // There is no such file, so it fails and nothing is saved.
+    CHECK(next_files(responder, false, FILE_REQUEST_DONE).failed == 1);
+    CHECK(next_files(requester, true, FILE_REQUEST_DONE).failed == 1);
     file_batch_clear(&shown);
 
     // In the other direction, rejected. Nobody takes this list, so stopping must free it.
-    CHECK(file_batch_add(&files, &(FileEntry){"b.txt", 7}));
+    CHECK(file_batch_add(&files, &(FileEntry){.name = "b.txt", .size = 7}));
     CHECK(connector_thread_send_files(responder, &files));
     next_files(requester, false, FILE_REQUEST_ASKING);
     CHECK(connector_thread_end_receiving(requester));

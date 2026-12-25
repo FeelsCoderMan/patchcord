@@ -11,6 +11,8 @@
 #define TRY_SIZE    (1 + CODE_LENGTH + FILE_BATCH_DIGEST_SIZE)
 // MESSAGE_FILE_REJECT: the number. MESSAGE_FILE_REFUSED: the reason, a CodeState.
 #define SINGLE_SIZE 1
+// MESSAGE_FILE_SAVED: four bytes that tell how many files failed.
+#define SAVED_SIZE  4
 
 // Sends a message with the next update. It replaces one that still waits, which is then outdated.
 static void send_later(FileRequest *request, MessageKind kind, const void *data, size_t size)
@@ -20,6 +22,13 @@ static void send_later(FileRequest *request, MessageKind kind, const void *data,
         memcpy(request->waiting.data, data, size);
     }
     request->has_waiting = true;
+}
+
+// Ends a request and closes the file that was on its way.
+static void finish(FileRequest *request, FileRequestState state)
+{
+    file_transfer_stop(&request->transfer);
+    request->state = state;
 }
 
 static bool is_running(const FileRequest *request)
@@ -39,6 +48,8 @@ bool file_request_start(FileRequest *request, FileBatch *batch, const CodeRules 
     request->rules = *rules;
     request->number++;
     request->listed = 0;
+    request->all_sent = false;
+    file_transfer_stop(&request->transfer);
     request->state = FILE_REQUEST_LISTING;
     return true;
 }
@@ -64,22 +75,16 @@ bool file_request_try_code(FileRequest *request, const char *digits, const FileB
 
 void file_request_end(FileRequest *request)
 {
-    switch (request->state) {
-    case FILE_REQUEST_ASKING:
-    case FILE_REQUEST_CHECKING:
-        send_later(request, MESSAGE_FILE_REJECT, &request->number, SINGLE_SIZE);
-        request->state = FILE_REQUEST_REJECTED;
-        break;
-    case FILE_REQUEST_LISTING:
-    case FILE_REQUEST_SHOWING_CODE:
+    if (!is_running(request) && request->state != FILE_REQUEST_APPROVED) {
+        return;
+    }
+    if (request->is_requester) {
+        send_later(request, MESSAGE_FILE_CANCEL, NULL, 0);
+        finish(request, FILE_REQUEST_CANCELLED);
+    } else if (request->state != FILE_REQUEST_LISTING) {
         // The user of a responder does not see a list that is not complete.
-        if (request->is_requester) {
-            send_later(request, MESSAGE_FILE_CANCEL, NULL, 0);
-            request->state = FILE_REQUEST_CANCELLED;
-        }
-        break;
-    default:
-        break;
+        send_later(request, MESSAGE_FILE_REJECT, &request->number, SINGLE_SIZE);
+        finish(request, FILE_REQUEST_REJECTED);
     }
 }
 
@@ -135,7 +140,7 @@ static bool on_reject(FileRequest *request, const ChannelMessage *message)
     bool open = request->state == FILE_REQUEST_SHOWING_CODE ||
                 request->state == FILE_REQUEST_APPROVED;
     if (open && message->data[0] == request->number) {
-        request->state = FILE_REQUEST_REJECTED;
+        finish(request, FILE_REQUEST_REJECTED);
     }
     return true;
 }
@@ -148,6 +153,7 @@ static bool on_entry(FileRequest *request, const ChannelMessage *message)
             return false;
         }
         file_batch_clear(&request->batch);
+        file_transfer_stop(&request->transfer);
         request->wrong_code = false;
         request->state = FILE_REQUEST_LISTING;
     }
@@ -201,9 +207,58 @@ static bool on_approved(FileRequest *request)
     return true;
 }
 
+// Responder: a part of a file, or its end.
+static bool on_file(FileRequest *request, const ChannelMessage *message, const char *folder)
+{
+    if (request->state != FILE_REQUEST_APPROVED) {
+        // After our user said no, some data may still arrive. Before a code, it is forbidden.
+        return !is_running(request);
+    }
+    FileTransferResult result = file_transfer_receive(&request->transfer, &request->batch, folder,
+                                                      message);
+    if (result == FILE_TRANSFER_DONE) {
+        size_t failed = request->transfer.failed;
+        unsigned char data[SAVED_SIZE];
+        for (size_t i = 0; i < sizeof data; i++) {
+            data[i] = (unsigned char)(failed >> (8 * i));
+        }
+        send_later(request, MESSAGE_FILE_SAVED, data, sizeof data);
+        request->state = FILE_REQUEST_DONE;
+    } else if (result == FILE_TRANSFER_FAILED) {
+        send_later(request, MESSAGE_FILE_FAILED, NULL, 0);
+        finish(request, FILE_REQUEST_FAILED);
+    }
+    return result != FILE_TRANSFER_INVALID;
+}
+
+// Requester: the other device has handled the last file.
+static bool on_saved(FileRequest *request, const ChannelMessage *message)
+{
+    if (message->size != SAVED_SIZE) {
+        return false;
+    }
+    if (request->state != FILE_REQUEST_APPROVED) {
+        return true; // It came too late.
+    }
+    size_t failed = 0;
+    for (size_t i = 0; i < SAVED_SIZE; i++) {
+        failed |= (size_t)message->data[i] << (8 * i);
+    }
+    if (!request->all_sent || failed > request->batch.count) {
+        return false;
+    }
+    request->transfer.failed = failed;
+    request->state = FILE_REQUEST_DONE;
+    return true;
+}
+
 bool file_requests_receive(FileRequests *requests, const ChannelMessage *message, int64_t now_ms)
 {
+    FileRequest *sending = &requests->sending;
     FileRequest *receiving = &requests->receiving;
+    if (file_transfer_is_message(message)) {
+        return on_file(receiving, message, requests->folder.text);
+    }
     switch (message->kind) {
     case MESSAGE_FILE_ENTRY:
         return on_entry(receiving, message);
@@ -214,14 +269,21 @@ bool file_requests_receive(FileRequests *requests, const ChannelMessage *message
     case MESSAGE_FILE_REFUSED:
         return on_refused(receiving, message);
     case MESSAGE_FILE_CANCEL:
-        if (is_running(receiving)) {
-            receiving->state = FILE_REQUEST_CANCELLED;
+        if (is_running(receiving) || receiving->state == FILE_REQUEST_APPROVED) {
+            finish(receiving, FILE_REQUEST_CANCELLED);
         }
         return true;
     case MESSAGE_FILE_TRY:
-        return on_try(&requests->sending, message, now_ms);
+        return on_try(sending, message, now_ms);
     case MESSAGE_FILE_REJECT:
-        return on_reject(&requests->sending, message);
+        return on_reject(sending, message);
+    case MESSAGE_FILE_SAVED:
+        return on_saved(sending, message);
+    case MESSAGE_FILE_FAILED:
+        if (sending->state == FILE_REQUEST_APPROVED) {
+            finish(sending, FILE_REQUEST_FAILED);
+        }
+        return true;
     default:
         return false;
     }
@@ -281,11 +343,20 @@ void file_request_update(FileRequest *request, Connection *connection, int64_t n
             request->state = FILE_REQUEST_EXPIRED;
         }
     }
-    send_waiting(request, connection);
+    if (send_waiting(request, connection) && file_request_wants_to_send(request)) {
+        request->all_sent = file_transfer_send(&request->transfer, &request->batch, connection);
+    }
+}
+
+bool file_request_wants_to_send(const FileRequest *request)
+{
+    return request->is_requester && request->state == FILE_REQUEST_APPROVED && !request->all_sent;
 }
 
 void file_requests_clear(FileRequests *requests)
 {
+    file_transfer_stop(&requests->sending.transfer);
+    file_transfer_stop(&requests->receiving.transfer);
     file_batch_clear(&requests->sending.batch);
     file_batch_clear(&requests->receiving.batch);
     sodium_memzero(requests, sizeof *requests);

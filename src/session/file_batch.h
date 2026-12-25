@@ -13,6 +13,7 @@
 typedef struct {
     char name[FILE_NAME_SIZE]; // Without folders.
     uint64_t size;
+    const char *path; // Where a file to send is. NULL for a file of the other device.
 } FileEntry;
 
 // Start with everything set to 0.
@@ -31,7 +32,8 @@ typedef struct {
 // False if it is empty or too long.
 bool file_name_clean(char out[FILE_NAME_SIZE], const char *name);
 
-// Adds a file to the end. False if its name is not clean, the list is full or memory is out.
+// Adds a file to the end, with its own copy of the path. False if its name is not clean, the list
+// is full or memory is out.
 bool file_batch_add(FileBatch *batch, const FileEntry *file);
 
 // Copies the whole list to an empty one. False if there is no memory.
