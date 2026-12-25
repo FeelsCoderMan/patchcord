@@ -1,5 +1,6 @@
 #include "device_screen.h"
 
+#include "button.h"
 #include "style.h"
 
 #include <string.h>
@@ -127,14 +128,29 @@ static void submit_address(DeviceScreen *screen, Discovery *discovery)
     screen->typed = (NetIpText){0};
 }
 
-void device_screen_update(DeviceScreen *screen, DeviceList *devices, Discovery *discovery)
+// At the top right, next to the title.
+static Button connect_button(void)
+{
+    Button button = button_make(0, MARGIN, "Connect");
+    button.box.x = (float)(GetScreenWidth() - MARGIN) - button.box.width;
+    return button;
+}
+
+bool device_screen_update(DeviceScreen *screen, DeviceList *devices, Discovery *discovery)
 {
     update_selection(screen, devices);
     update_scroll(screen, devices);
     edit_address(screen);
-    if (screen->typed.text[0] != '\0' && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER))) {
+    bool selected = device_list_selected(devices) < devices->count;
+    Button button = connect_button();
+    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
+        // A typed address goes first, because the user is busy with it.
+        if (screen->typed.text[0] == '\0') {
+            return selected;
+        }
         submit_address(screen, discovery);
     }
+    return selected && button_clicked(&button);
 }
 
 // Draws one device: its name on the left and its address on the right.
@@ -199,6 +215,8 @@ static void draw_address(const DeviceScreen *screen)
 
 void device_screen_draw(const DeviceScreen *screen, const DeviceList *devices)
 {
+    Button button = connect_button();
+    button_draw(&button, device_list_selected(devices) < devices->count);
     draw_heading(screen, devices);
     draw_devices(screen, devices);
     draw_address(screen);

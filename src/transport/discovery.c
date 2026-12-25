@@ -164,6 +164,11 @@ void discovery_stop(Discovery *discovery)
     free_discovery(discovery);
 }
 
+Device discovery_self(const Discovery *discovery)
+{
+    return discovery->self;
+}
+
 bool discovery_add(Discovery *discovery, NetAddress address)
 {
     return queue_push(discovery->added, &address);

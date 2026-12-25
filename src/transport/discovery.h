@@ -14,6 +14,9 @@ Discovery *discovery_start(uint16_t port);
 // Says goodbye to the other devices and ends the thread.
 void discovery_stop(Discovery *discovery);
 
+// Tells how other devices see this one. The address is empty.
+Device discovery_self(const Discovery *discovery);
+
 // Also asks this address from now on, for networks that block broadcasts.
 bool discovery_add(Discovery *discovery, NetAddress address);
 

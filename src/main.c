@@ -1,4 +1,6 @@
 #include "platform/clock.h"
+#include "session/connector_thread.h"
+#include "ui/connection_screen.h"
 #include "ui/device_screen.h"
 #include "ui/style.h"
 
@@ -9,23 +11,69 @@
 
 // Everything the window shows.
 typedef struct {
-    Discovery *discovery; // NULL if it could not start.
+    Discovery *discovery;       // NULL if it could not start.
+    ConnectorThread *connector; // Also NULL then.
+    ConnectorStatus status;
     DeviceList devices;
     DeviceScreen screen;
 } App;
 
-// Brings the device list up to date, then handles the mouse and the keyboard.
-static void update(App *app)
+// Starts to look for devices and to accept requests. False if a port is taken.
+static bool start(App *app)
 {
-    if (app->discovery == NULL) {
-        return;
+    // The same port number as for discovery, because requests go to the address that it found.
+    NetSocket listener;
+    if (!net_tcp_listen(DISCOVERY_PORT, &listener)) {
+        return false;
     }
+    app->discovery = discovery_start(DISCOVERY_PORT);
+    if (app->discovery == NULL) {
+        net_close(listener);
+        return false;
+    }
+    Device self = discovery_self(app->discovery);
+    CodeRules rules = code_rules_from_environment();
+    app->connector = connector_thread_start(listener, &self, &rules);
+    if (app->connector == NULL) {
+        net_close(listener);
+        discovery_stop(app->discovery);
+        app->discovery = NULL;
+    }
+    return app->connector != NULL;
+}
+
+// Brings the device list and the status up to date.
+static void update_network(App *app)
+{
     DiscoveryMessage message;
     while (discovery_next(app->discovery, &message)) {
         device_list_update(&app->devices, &message, clock_now_ms());
     }
     device_list_remove_silent(&app->devices, clock_now_ms());
-    device_screen_update(&app->screen, &app->devices, app->discovery);
+    while (connector_thread_next(app->connector, &app->status)) {
+    }
+}
+
+// Handles the mouse and the keyboard on the screen that is open.
+static void update_screen(App *app)
+{
+    if (app->status.state == CONNECTOR_IDLE) {
+        if (device_screen_update(&app->screen, &app->devices, app->discovery)) {
+            size_t selected = device_list_selected(&app->devices);
+            connector_thread_request(app->connector, &app->devices.items[selected].device);
+        }
+        return;
+    }
+    switch (connection_screen_update(&app->status)) {
+    case CONNECTION_SCREEN_STAY:
+        break;
+    case CONNECTION_SCREEN_END:
+        connector_thread_end(app->connector);
+        break;
+    case CONNECTION_SCREEN_BACK:
+        app->status = (ConnectorStatus){0};
+        break;
+    }
 }
 
 static void draw(const App *app)
@@ -33,11 +81,13 @@ static void draw(const App *app)
     BeginDrawing();
     ClearBackground(COLOR_BACKGROUND);
     DrawText("Patchcord", MARGIN, MARGIN, TITLE_SIZE, COLOR_TEXT);
-    if (app->discovery == NULL) {
-        DrawText("Cannot look for devices. Is Patchcord already open?", MARGIN,
+    if (app->connector == NULL) {
+        DrawText("Cannot use the network. Is Patchcord already open?", MARGIN,
                  2 * MARGIN + TITLE_SIZE, TEXT_SIZE, COLOR_TEXT);
-    } else {
+    } else if (app->status.state == CONNECTOR_IDLE) {
         device_screen_draw(&app->screen, &app->devices);
+    } else {
+        connection_screen_draw(&app->status, clock_now_ms());
     }
     EndDrawing();
 }
@@ -49,16 +99,21 @@ int main(void)
     if (!IsWindowReady()) {
         return 1;
     }
+    SetExitKey(KEY_NULL); // Escape cancels a request instead of closing the app.
     SetWindowMinSize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
     static App app;
     bool network = net_start();
-    app.discovery = network ? discovery_start(DISCOVERY_PORT) : NULL;
+    bool started = network && start(&app);
 
     while (!WindowShouldClose()) {
-        update(&app);
+        if (started) {
+            update_network(&app);
+            update_screen(&app);
+        }
         draw(&app);
     }
 
+    connector_thread_stop(app.connector);
     discovery_stop(app.discovery);
     if (network) {
         net_stop();

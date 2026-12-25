@@ -21,9 +21,14 @@ make run
 ```
 
 Open Patchcord on both devices, and each one lists the other. Devices that do not have it
-open are never shown. Select one with the mouse or the arrow keys. If a device is missing,
-type its IP address and press Enter. Its firewall must allow UDP port 47800, and guest Wi-Fi
-that isolates devices cannot work.
+open are never shown. Select one with the mouse or the arrow keys, then click Connect or
+press Enter. Your device shows a code for the other one. If a device is missing, type its IP
+address and press Enter. The firewall of both devices must allow UDP and TCP port 47800, and
+guest Wi-Fi that isolates devices cannot work.
+
+A code works for 60 seconds and allows 3 tries. To change that, set
+`PATCHCORD_CODE_TTL_SECONDS` (10 to 600) or `PATCHCORD_CODE_MAX_ATTEMPTS` (1 to 10) on the
+device that shows the code.
 
 ## Commands
 

@@ -1,0 +1,106 @@
+#include "connection_screen.h"
+
+#include "button.h"
+#include "style.h"
+
+#define HEADLINE_SIZE 30
+#define CODE_SIZE     100
+#define HEADLINE_TOP  140
+#define DEVICE_TOP    (HEADLINE_TOP + HEADLINE_SIZE + GAP)
+#define DETAIL_TOP    (DEVICE_TOP + TEXT_SIZE + MARGIN)
+#define CODE_TOP      (DETAIL_TOP + TEXT_SIZE + GAP)
+
+#define MS_PER_SECOND 1000
+
+// What the screen says in one state.
+typedef struct {
+    const char *headline;
+    const char *detail;
+    const char *button;
+} Words;
+
+static Words words_for(ConnectorState state)
+{
+    switch (state) {
+    case CONNECTOR_REACHING:
+        return (Words){"Connecting", "Waiting for the other device to answer.", "Cancel"};
+    case CONNECTOR_SHOWING_CODE:
+        return (Words){"Type this code on the other device", "", "Cancel"};
+    case CONNECTOR_ASKING:
+        return (Words){"This device wants to connect",
+                       "This version cannot accept requests yet, only reject them.", "Reject"};
+    case CONNECTOR_CHECKING:
+        return (Words){"Checking the code", "", "Cancel"};
+    case CONNECTOR_CONNECTED:
+        return (Words){"Connected", "Everything between the two devices is encrypted.",
+                       "Disconnect"};
+    case CONNECTOR_UNREACHABLE:
+        return (Words){"Cannot reach this device",
+                       "Its firewall must allow TCP port 47800, and Patchcord must be open.",
+                       "Back"};
+    case CONNECTOR_REJECTED:
+        return (Words){"The other user rejected the request", "", "Back"};
+    case CONNECTOR_EXPIRED:
+        return (Words){"The code has expired", "Ask again to get a new one.", "Back"};
+    case CONNECTOR_NO_TRIES:
+        return (Words){"Too many wrong codes", "Ask again to get a new one.", "Back"};
+    case CONNECTOR_ENDED:
+        return (Words){"The connection has ended", "", "Back"};
+    case CONNECTOR_LOST:
+        return (Words){"The connection was lost", "The other device no longer answers.", "Back"};
+    case CONNECTOR_IDLE:
+    case CONNECTOR_FAILED:
+        break;
+    }
+    return (Words){"The request was cancelled", "The other device closed it.", "Back"};
+}
+
+// Tells whether there is nothing left to end.
+static bool is_over(ConnectorState state)
+{
+    return state > CONNECTOR_CONNECTED;
+}
+
+// The only button of this screen, at the bottom left.
+static Button make_button(ConnectorState state)
+{
+    return button_make(MARGIN, GetScreenHeight() - MARGIN - BUTTON_HEIGHT, words_for(state).button);
+}
+
+ConnectionScreenAction connection_screen_update(const ConnectorStatus *status)
+{
+    Button button = make_button(status->state);
+    bool over = is_over(status->state);
+    // Enter only goes back, so that nobody disconnects by accident.
+    if (button_clicked(&button) || IsKeyPressed(KEY_ESCAPE) || (over && IsKeyPressed(KEY_ENTER))) {
+        return over ? CONNECTION_SCREEN_BACK : CONNECTION_SCREEN_END;
+    }
+    return CONNECTION_SCREEN_STAY;
+}
+
+// Draws the code in two halves, "042 917", and how long it still works.
+static void draw_code(const Code *code, int64_t now_ms)
+{
+    int64_t left_ms = code->expires_ms > now_ms ? code->expires_ms - now_ms : 0;
+    // Rounds up, so that it does not say 0 while the code still works.
+    int seconds = (int)((left_ms + MS_PER_SECOND - 1) / MS_PER_SECOND);
+    DrawText(TextFormat("Seconds left: %d", seconds), MARGIN, DETAIL_TOP, TEXT_SIZE, COLOR_QUIET);
+    DrawText(TextFormat("%.3s %s", code->digits, code->digits + CODE_LENGTH / 2), MARGIN, CODE_TOP,
+             CODE_SIZE, COLOR_ACCENT);
+}
+
+void connection_screen_draw(const ConnectorStatus *status, int64_t now_ms)
+{
+    Words words = words_for(status->state);
+    DrawText(words.headline, MARGIN, HEADLINE_TOP, HEADLINE_SIZE, COLOR_TEXT);
+    NetIpText ip = net_ip_to_text(status->other.address.ip);
+    DrawText(TextFormat("%s  (%s)", status->other.name, ip.text), MARGIN, DEVICE_TOP, TEXT_SIZE,
+             COLOR_TEXT);
+    if (status->state == CONNECTOR_SHOWING_CODE) {
+        draw_code(&status->code, now_ms);
+    } else {
+        DrawText(words.detail, MARGIN, DETAIL_TOP, TEXT_SIZE, COLOR_QUIET);
+    }
+    Button button = make_button(status->state);
+    button_draw(&button, true);
+}
