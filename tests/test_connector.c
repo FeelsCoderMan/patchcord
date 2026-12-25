@@ -1,0 +1,162 @@
+#include "platform/clock.h"
+#include "session/connector.h"
+#include "tcp_pair.h"
+
+#include <string.h>
+
+static const CodeRules RULES = {.ttl_seconds = 60, .max_attempts = 2};
+
+static const Device LAPTOP = {.id = 1, .name = "laptop"};
+static const Device DESKTOP = {.id = 2, .name = "desktop"};
+
+typedef struct {
+    Connector laptop;
+    Connector desktop;
+} Pair;
+
+static void open_side(Connector *out, Device self)
+{
+    NetSocket listener;
+    CHECK(net_tcp_listen(0, &listener));
+    CHECK(net_local_address(listener, &self.address));
+    self.address.ip = NET_IP_LOOPBACK; // Where the other side finds it.
+    connector_open(out, listener, &self, &RULES);
+}
+
+static Pair *start_pair(void)
+{
+    static Pair pair;
+    open_side(&pair.laptop, LAPTOP);
+    open_side(&pair.desktop, DESKTOP);
+    return &pair;
+}
+
+static void stop_pair(Pair *pair)
+{
+    connector_close(&pair->laptop);
+    connector_close(&pair->desktop);
+}
+
+// Lets both sides work until they have these states.
+static void run_until(Pair *pair, ConnectorState laptop, ConnectorState desktop)
+{
+    int64_t end = clock_now_ms() + 10000;
+    while (pair->laptop.status.state != laptop || pair->desktop.status.state != desktop) {
+        CHECK(clock_now_ms() < end);
+        connector_update(&pair->laptop, 1);
+        connector_update(&pair->desktop, 1);
+    }
+}
+
+// The laptop asks the desktop. Returns the code that the laptop shows.
+static Code ask(Pair *pair)
+{
+    connector_request(&pair->laptop, &pair->desktop.self);
+    CHECK(pair->laptop.changed);
+    run_until(pair, CONNECTOR_SHOWING_CODE, CONNECTOR_ASKING);
+    const ConnectorStatus *asked = &pair->desktop.status;
+    CHECK(pair->laptop.status.other.id == DESKTOP.id && asked->other.id == LAPTOP.id);
+    CHECK(strcmp(asked->other.name, LAPTOP.name) == 0);
+    CHECK(asked->other.address.ip == NET_IP_LOOPBACK);
+    CHECK(!asked->wrong_code && asked->code.digits[0] == '\0');
+    return pair->laptop.status.code;
+}
+
+static void type_wrong_code(Pair *pair, Code code)
+{
+    code.digits[0] = code.digits[0] == '9' ? '0' : (char)(code.digits[0] + 1);
+    connector_try_code(&pair->desktop, code.digits);
+    CHECK(pair->desktop.status.state == CONNECTOR_CHECKING);
+}
+
+static void connect_pair(Pair *pair)
+{
+    Code code = ask(pair);
+    connector_try_code(&pair->desktop, code.digits);
+    run_until(pair, CONNECTOR_CONNECTED, CONNECTOR_CONNECTED);
+    CHECK(pair->laptop.status.code.digits[0] == '\0');
+}
+
+static void test_codes(void)
+{
+    Pair *pair = start_pair();
+    Code code = ask(pair);
+    connector_try_code(&pair->desktop, "12345");
+    CHECK(pair->desktop.status.state == CONNECTOR_ASKING);
+    type_wrong_code(pair, code);
+    run_until(pair, CONNECTOR_SHOWING_CODE, CONNECTOR_ASKING);
+    CHECK(pair->desktop.status.wrong_code);
+    type_wrong_code(pair, code);
+    run_until(pair, CONNECTOR_NO_TRIES, CONNECTOR_NO_TRIES);
+
+    // The next request starts fresh.
+    connect_pair(pair);
+    connector_end(&pair->desktop);
+    run_until(pair, CONNECTOR_ENDED, CONNECTOR_ENDED);
+    stop_pair(pair);
+}
+
+static void test_reject_and_cancel(void)
+{
+    Pair *pair = start_pair();
+    ask(pair);
+    connector_end(&pair->desktop);
+    run_until(pair, CONNECTOR_REJECTED, CONNECTOR_IDLE);
+    ask(pair);
+    connector_end(&pair->laptop);
+    run_until(pair, CONNECTOR_IDLE, CONNECTOR_FAILED);
+
+    // The app closes while connected. After that, nobody listens there any more.
+    connect_pair(pair);
+    Device laptop = pair->laptop.self;
+    connector_close(&pair->laptop);
+    while (pair->desktop.status.state == CONNECTOR_CONNECTED) {
+        connector_update(&pair->desktop, 1);
+    }
+    CHECK(pair->desktop.status.state == CONNECTOR_ENDED);
+    connector_request(&pair->desktop, &laptop);
+    while (pair->desktop.status.state == CONNECTOR_REACHING) {
+        connector_update(&pair->desktop, 1);
+    }
+    CHECK(pair->desktop.status.state == CONNECTOR_UNREACHABLE);
+    connector_close(&pair->desktop);
+}
+
+static NetSocket connect_to(const Connector *connector)
+{
+    NetSocket socket;
+    CHECK(net_tcp_connect(connector->self.address, &socket));
+    wait_ready(socket, true);
+    return socket;
+}
+
+static void test_other_devices(void)
+{
+    // One that connects and says nothing is not shown, and does not keep others out.
+    Pair *pair = start_pair();
+    NetSocket silent = connect_to(&pair->desktop);
+    connector_update(&pair->desktop, 1000);
+    CHECK(!pair->desktop.changed);
+    connect_pair(pair);
+
+    // A connected device turns others away, and its connection stays.
+    NetSocket late = connect_to(&pair->desktop);
+    connector_update(&pair->desktop, 1000);
+    wait_ready(late, false);
+    unsigned char byte;
+    CHECK(net_tcp_receive(late, &(NetInput){&byte, 1, 0}) == NET_CLOSED);
+    CHECK(pair->desktop.status.state == CONNECTOR_CONNECTED);
+    net_close(silent);
+    net_close(late);
+    stop_pair(pair);
+}
+
+int main(void)
+{
+    CHECK(net_start());
+    test_codes();
+    test_reject_and_cancel();
+    test_other_devices();
+    net_stop();
+    return 0;
+}
