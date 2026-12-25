@@ -213,6 +213,39 @@ void connector_end_receiving(Connector *connector)
     file_request_end(&connector->files.receiving);
 }
 
+void connector_share(Connector *connector)
+{
+    if (connector->status.state == CONNECTOR_CONNECTED) {
+        stream_request_start(&connector->streams.sending, &connector->rules, clock_now_ms());
+    }
+}
+
+void connector_try_stream_code(Connector *connector, const char *digits)
+{
+    stream_request_try_code(&connector->streams.receiving, digits);
+}
+
+void connector_end_sharing(Connector *connector)
+{
+    stream_request_end(&connector->streams.sending);
+}
+
+void connector_end_viewing(Connector *connector)
+{
+    stream_request_end(&connector->streams.receiving);
+}
+
+// Streams belong to one connection only.
+static void forget_streams(Connector *connector)
+{
+    stream_requests_clear(&connector->streams);
+    stream_source_clear(&connector->source);
+    stream_view_clear(&connector->view);
+    connector->picture_arrived = false;
+    connector->status.sharing = (StreamStatus){0};
+    connector->status.viewing = (StreamStatus){0};
+}
+
 // Files belong to one connection only.
 static void forget_files(Connector *connector)
 {
@@ -268,6 +301,66 @@ static void update_files(Connector *connector)
     connector->changed |= changed;
 }
 
+// Brings one direction of the status up to date. True if something changed.
+static bool update_stream_status(StreamStatus *status, const StreamRequest *request)
+{
+    // The time also differs if a new request came right after the last one.
+    if (status->state == request->state && status->wrong_code == request->wrong_code &&
+        status->code.expires_ms == request->code.expires_ms) {
+        return false;
+    }
+    *status = (StreamStatus){
+        .state = request->state,
+        .code = {.expires_ms = request->code.expires_ms},
+        .wrong_code = request->wrong_code,
+    };
+    if (request->state == STREAM_REQUEST_SHOWING_CODE) {
+        status->code = request->code;
+    }
+    return true;
+}
+
+// Moves both directions forward and tells what changed.
+static void update_streams(Connector *connector)
+{
+    StreamRequest *sending = &connector->streams.sending;
+    StreamRequest *receiving = &connector->streams.receiving;
+    if (sending->state == STREAM_REQUEST_APPROVED) {
+        stream_source_update(&connector->source, &sending->sender, clock_now_ms());
+    } else {
+        stream_source_clear(&connector->source);
+    }
+    if (receiving->state != STREAM_REQUEST_APPROVED) {
+        stream_view_clear(&connector->view);
+        connector->picture_arrived = false;
+    }
+    stream_request_update(sending, &connector->connection, clock_now_ms());
+    stream_request_update(receiving, &connector->connection, clock_now_ms());
+    connector->changed |= update_stream_status(&connector->status.sharing, sending);
+    connector->changed |= update_stream_status(&connector->status.viewing, receiving);
+}
+
+// Handles a message about a stream, and decodes a frame that is complete.
+static bool receive_stream(Connector *connector, const ChannelMessage *message)
+{
+    VideoFrame frame;
+    VideoReceiveResult result = stream_requests_receive(&connector->streams, message,
+                                                        clock_now_ms(), &frame);
+    if (result == VIDEO_RECEIVE_FRAME) {
+        bool shown = stream_view_decode(&connector->view, &frame, &connector->picture);
+        video_receiver_done(&connector->streams.receiving.receiver, shown);
+        connector->picture_arrived = shown;
+    }
+    return result != VIDEO_RECEIVE_INVALID;
+}
+
+static bool receive_message(Connector *connector, const ChannelMessage *message)
+{
+    return stream_requests_is_message(message)
+               ? receive_stream(connector, message)
+               : file_requests_receive(&connector->files, message, clock_now_ms());
+}
+
 static void update_connection(Connector *connector)
 {
     Connection *connection = &connector->connection;
@@ -276,17 +369,19 @@ static void update_connection(Connector *connector)
         if (connection_receive(connection, &message, clock_now_ms()) != NET_OK) {
             break;
         }
-        if (!file_requests_receive(&connector->files, &message, clock_now_ms())) {
+        if (!receive_message(connector, &message)) {
             connection->state = CONNECTION_LOST; // The other device does not follow the rules.
             break;
         }
     }
+    update_streams(connector); // Before files, because late pictures are worse than late files.
     update_files(connector);
     connection_update(connection, clock_now_ms());
     if (connection->state == CONNECTION_ENDED || connection->state == CONNECTION_LOST) {
         bool ended = connection->state == CONNECTION_ENDED;
         connection_close(connection);
         forget_files(connector);
+        forget_streams(connector);
         set_state(connector, ended ? CONNECTOR_ENDED : CONNECTOR_LOST);
     }
 }
@@ -311,7 +406,8 @@ static bool socket_in_use(const Connector *connector, NetWaitItem *out)
         .want_read = true,
         .want_write = channel->outgoing_size > 0 ||
                       (connector->connection.state == CONNECTION_OPEN &&
-                       file_request_wants_to_send(&connector->files.sending)),
+                       (file_request_wants_to_send(&connector->files.sending) ||
+                        stream_request_wants_to_send(&connector->streams.sending))),
     };
     return true;
 }
@@ -320,6 +416,9 @@ void connector_update(Connector *connector, int timeout_ms)
 {
     NetWaitItem items[2] = {{.socket = connector->listener, .want_read = true}};
     size_t count = socket_in_use(connector, &items[1]) ? 2 : 1;
+    if (connector->streams.sending.state == STREAM_REQUEST_APPROVED) {
+        timeout_ms = stream_source_wait_ms(&connector->source, clock_now_ms(), timeout_ms);
+    }
     net_wait(items, count, timeout_ms);
     if (connector->status.state == CONNECTOR_REACHING) {
         update_reaching(connector);
@@ -351,6 +450,7 @@ void connector_close(Connector *connector)
     pairing_close(&connector->pairing);
     connection_close(&connector->connection);
     forget_files(connector);
+    forget_streams(connector);
     net_close(connector->listener);
     connector->status = (ConnectorStatus){0};
 }

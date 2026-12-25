@@ -2,20 +2,19 @@
 
 #include <limits.h>
 #include <stdlib.h>
+#include <string.h>
 #include <vpx/vp8cx.h>
 #include <vpx/vp8dx.h>
 #include <vpx/vpx_decoder.h>
 #include <vpx/vpx_encoder.h>
 
-// More threads hardly help at 1080p, and the rest of the computer needs some too.
-#define THREADS        4
+// More threads save a few milliseconds per picture, but use twice the processor time by waiting.
+#define THREADS        1
 // From 0 to 16. Higher is faster but looks worse.
 #define ENCODER_SPEED  8
 // From 0 (best) to 63. The limits keep text readable when much moves.
 #define BEST_QUALITY   4
 #define WORST_QUALITY  50
-// As a power of two: 4 parts, so that the decoder can use several threads too.
-#define PARTITIONS     2
 // How far the size may differ from the target, in percent.
 #define SIZE_TOLERANCE 50
 // The biggest key frame, in percent of an average frame.
@@ -31,6 +30,55 @@ struct VideoDecoder {
     vpx_codec_ctx_t codec;
     bool needs_key;
 };
+
+// The color planes have half the size, rounded up.
+static int plane_side(int side, int plane)
+{
+    return plane == 0 ? side : (side + 1) / 2;
+}
+
+bool video_picture_create(VideoPicture *out, int width, int height)
+{
+    *out = (VideoPicture){.width = width, .height = height};
+    size_t starts[VIDEO_PLANES];
+    size_t size = 0;
+    for (int i = 0; i < VIDEO_PLANES; i++) {
+        starts[i] = size;
+        out->strides[i] = plane_side(width, i);
+        size += (size_t)out->strides[i] * (size_t)plane_side(height, i);
+    }
+    // One piece of memory for all planes, so the first plane is also what must be freed.
+    unsigned char *bytes = malloc(size);
+    if (bytes == NULL) {
+        *out = (VideoPicture){0};
+        return false;
+    }
+    for (int i = 0; i < VIDEO_PLANES; i++) {
+        out->planes[i] = bytes + starts[i];
+    }
+    return true;
+}
+
+bool video_picture_copy(VideoPicture *out, const VideoPicture *picture)
+{
+    if (!video_picture_create(out, picture->width, picture->height)) {
+        return false;
+    }
+    for (int i = 0; i < VIDEO_PLANES; i++) {
+        size_t width = (size_t)plane_side(picture->width, i);
+        for (int y = 0; y < plane_side(picture->height, i); y++) {
+            memcpy(out->planes[i] + (ptrdiff_t)y * out->strides[i],
+                   picture->planes[i] + (ptrdiff_t)y * picture->strides[i], width);
+        }
+    }
+    return true;
+}
+
+void video_picture_free(VideoPicture *picture)
+{
+    free(picture->planes[0]);
+    *picture = (VideoPicture){0};
+}
 
 static bool is_possible(const VideoFormat *format)
 {
@@ -77,8 +125,6 @@ VideoEncoder *video_encoder_create(const VideoFormat *format)
     bool ok = vpx_codec_control(&encoder->codec, VP8E_SET_CPUUSED, -ENCODER_SPEED) ==
                   VPX_CODEC_OK &&
               vpx_codec_control(&encoder->codec, VP8E_SET_SCREEN_CONTENT_MODE, 1U) ==
-                  VPX_CODEC_OK &&
-              vpx_codec_control(&encoder->codec, VP8E_SET_TOKEN_PARTITIONS, PARTITIONS) ==
                   VPX_CODEC_OK &&
               vpx_codec_control(&encoder->codec, VP8E_SET_MAX_INTRA_BITRATE_PCT,
                                 (unsigned)KEY_FRAME_MAX) == VPX_CODEC_OK;

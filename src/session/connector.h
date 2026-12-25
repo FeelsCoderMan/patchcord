@@ -3,6 +3,8 @@
 
 #include "connection.h"
 #include "file_request.h"
+#include "stream.h"
+#include "stream_request.h"
 
 // After our user rejects a device, it cannot ask again for this long.
 #define CONNECTOR_PAUSE_MS   30000
@@ -44,21 +46,33 @@ typedef struct {
     size_t failed;  // How many files are missing in FILE_REQUEST_DONE.
 } FileStatus;
 
+// What the UI shows about the stream in one direction.
+typedef struct {
+    StreamRequestState state;
+    Code code; // The digits only in STREAM_REQUEST_SHOWING_CODE.
+    bool wrong_code;
+} StreamStatus;
+
 // Everything the UI needs to show.
 typedef struct {
     ConnectorState state;
     Device other;
     Code code; // The digits only in CONNECTOR_SHOWING_CODE, the time also in CONNECTOR_ASKING.
     bool wrong_code;    // Only in CONNECTOR_ASKING: the last code was wrong.
-    FileStatus sending; // These two only in CONNECTOR_CONNECTED.
+    FileStatus sending; // These four only in CONNECTOR_CONNECTED.
     FileStatus receiving;
+    StreamStatus sharing; // Our screen, on the other device.
+    StreamStatus viewing;
 } ConnectorStatus;
 
 typedef struct {
     FileRequests files;
+    StreamRequests streams;
     ConnectorStatus status;
-    bool changed;      // The status changed. Whoever reads the status sets this back to false.
-    bool list_arrived; // The user can now see files.receiving.batch. Set it back to false too.
+    VideoPicture picture; // The newest one of the stream that we view, until the next update.
+    bool changed;         // The status changed. Whoever reads the status sets this back to false.
+    bool list_arrived;    // The user can now see files.receiving.batch. Set it back to false too.
+    bool picture_arrived; // There is a new picture. Set it back to false too.
 
     // The rest is only for connector.c.
     NetSocket listener;
@@ -70,6 +84,8 @@ typedef struct {
     NetAddress from;          // Where the last request came from.
     PausedDevice paused[CONNECTOR_PAUSED_MAX];
     size_t next_paused; // The place that is used next, the oldest one.
+    StreamSource source;
+    StreamView view;
     Pairing pairing;
     Connection connection;
 } Connector;
@@ -100,6 +116,16 @@ void connector_try_file_code(Connector *connector, const char *digits, const Fil
 // Cancels our request to send files, or rejects the one of the other device.
 void connector_end_sending(Connector *connector);
 void connector_end_receiving(Connector *connector);
+
+// Asks to share our screen, for now with a test picture.
+void connector_share(Connector *connector);
+
+// Tries the digits that our user typed to view the stream of the other device.
+void connector_try_stream_code(Connector *connector, const char *digits);
+
+// Ends the stream or the request for it. The first is for our screen.
+void connector_end_sharing(Connector *connector);
+void connector_end_viewing(Connector *connector);
 
 // Waits up to timeout_ms for something to arrive, then moves everything forward. Call it often.
 void connector_update(Connector *connector, int timeout_ms);

@@ -145,6 +145,54 @@ static void test_reject_and_cancel(void)
     connector_close(&pair->desktop);
 }
 
+// Waits for the next picture on the desktop, and tells how bright its first pixel row is.
+static long wait_picture(Pair *pair)
+{
+    int64_t end = clock_now_ms() + 10000;
+    pair->desktop.picture_arrived = false;
+    while (!pair->desktop.picture_arrived) {
+        CHECK(clock_now_ms() < end);
+        connector_update(&pair->laptop, 1);
+        connector_update(&pair->desktop, 1);
+    }
+    const VideoPicture *picture = &pair->desktop.picture;
+    CHECK(picture->width == STREAM_WIDTH && picture->height == STREAM_HEIGHT);
+    long sum = 0;
+    for (int x = 0; x < picture->width; x++) {
+        sum += (long)picture->planes[0][x] * x;
+    }
+    return sum;
+}
+
+static void test_stream(void)
+{
+    Pair *pair = start_pair();
+    connector_share(&pair->laptop); // Without a connection, nothing happens.
+    CHECK(pair->laptop.streams.sending.state == STREAM_REQUEST_NONE);
+    connect_pair(pair);
+    connector_share(&pair->laptop);
+    while (pair->desktop.status.viewing.state != STREAM_REQUEST_ASKING) {
+        connector_update(&pair->laptop, 1);
+        connector_update(&pair->desktop, 1);
+    }
+    CHECK(pair->desktop.status.viewing.code.digits[0] == '\0');
+    connector_try_stream_code(&pair->desktop, pair->laptop.status.sharing.code.digits);
+    long first = wait_picture(pair);
+    CHECK(pair->desktop.status.viewing.state == STREAM_REQUEST_APPROVED);
+    CHECK(pair->laptop.status.sharing.code.digits[0] == '\0');
+    wait_picture(pair);
+    CHECK(wait_picture(pair) != first); // It moves.
+
+    connector_end_viewing(&pair->desktop);
+    while (pair->laptop.status.sharing.state != STREAM_REQUEST_STOPPED) {
+        connector_update(&pair->laptop, 1);
+        connector_update(&pair->desktop, 1);
+    }
+    CHECK(!pair->desktop.picture_arrived);
+    CHECK(pair->laptop.status.state == CONNECTOR_CONNECTED);
+    stop_pair(pair);
+}
+
 static NetSocket connect_to(const Connector *connector)
 {
     NetSocket socket;
@@ -181,6 +229,7 @@ int main(void)
     test_typed_address();
     test_reject_and_cancel();
     test_other_devices();
+    test_stream();
     net_stop();
     return 0;
 }

@@ -50,6 +50,34 @@ static FileStatus next_files(ConnectorThread *thread, bool sending, FileRequestS
     return files;
 }
 
+// Shares a screen until some pictures arrived. Leaves the stream running.
+static void check_stream(ConnectorThread *from, ConnectorThread *to)
+{
+    CHECK(connector_thread_share(from));
+    StreamStatus sharing = {0};
+    StreamStatus viewing = {0};
+    bool typed = false;
+    int64_t end = clock_now_ms() + 10000;
+    for (int pictures = 0; pictures < 5;) {
+        CHECK(clock_now_ms() < end);
+        ConnectorStatus status;
+        VideoPicture picture;
+        sharing = connector_thread_next(from, &status) ? status.sharing : sharing;
+        viewing = connector_thread_next(to, &status) ? status.viewing : viewing;
+        if (!typed && viewing.state == STREAM_REQUEST_ASKING &&
+            sharing.state == STREAM_REQUEST_SHOWING_CODE) {
+            typed = connector_thread_try_stream_code(to, sharing.code.digits);
+        }
+        if (connector_thread_next_picture(to, &picture)) {
+            CHECK(typed && picture.width == STREAM_WIDTH && picture.height == STREAM_HEIGHT);
+            video_picture_free(&picture);
+            pictures++;
+        }
+        nanosleep(&(struct timespec){.tv_nsec = 1000000}, NULL);
+    }
+    CHECK(sharing.state == STREAM_REQUEST_APPROVED && viewing.state == STREAM_REQUEST_APPROVED);
+}
+
 static void test_connect_and_stop(void)
 {
     Device laptop = {.id = 1, .name = "laptop"};
@@ -89,6 +117,8 @@ static void test_connect_and_stop(void)
     next_files(requester, false, FILE_REQUEST_ASKING);
     CHECK(connector_thread_end_receiving(requester));
     next_files(responder, true, FILE_REQUEST_REJECTED);
+
+    check_stream(requester, responder);
 
     // Stopping one tells the other.
     connector_thread_stop(requester);

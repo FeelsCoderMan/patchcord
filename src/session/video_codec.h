@@ -18,6 +18,15 @@ typedef struct {
     int strides[VIDEO_PLANES];
 } VideoPicture;
 
+// Makes room for a picture of this size. False if there is no memory.
+bool video_picture_create(VideoPicture *out, int width, int height);
+
+// Makes a copy with its own memory. False if there is no memory.
+bool video_picture_copy(VideoPicture *out, const VideoPicture *picture);
+
+// Frees a picture from the two functions above and sets everything to 0.
+void video_picture_free(VideoPicture *picture);
+
 // One encoded picture. A key frame needs no frames before it, but is much bigger.
 typedef struct {
     const void *data;

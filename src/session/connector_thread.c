@@ -8,8 +8,10 @@
 #include <string.h>
 
 // How long the thread sleeps at most before it looks at new commands or stops.
-#define WAIT_MS   50
-#define QUEUE_MAX 16
+#define WAIT_MS      50
+#define QUEUE_MAX    16
+// Few, because each one is big and only the newest matters.
+#define PICTURES_MAX 2
 
 typedef enum {
     REQUEST,
@@ -19,12 +21,16 @@ typedef enum {
     TRY_FILE_CODE,
     END_SENDING,
     END_RECEIVING,
+    SHARE,
+    TRY_STREAM_CODE,
+    END_SHARING,
+    END_VIEWING,
 } CommandKind;
 
 typedef struct {
     CommandKind kind;
     Device to;                    // Only for REQUEST.
-    char digits[CODE_LENGTH + 1]; // Only for TRY_CODE and TRY_FILE_CODE.
+    char digits[CODE_LENGTH + 1]; // Only for the three TRY commands.
     FileBatch files;              // Only for SEND_FILES, which owns the list.
     FileBatchDigest seen;         // Only for TRY_FILE_CODE.
 } Command;
@@ -35,6 +41,7 @@ struct ConnectorThread {
     MessageQueue *commands; // Command, from the UI to the thread.
     MessageQueue *statuses; // ConnectorStatus, from the thread to the UI.
     MessageQueue *lists;    // FileBatch, from the thread to the UI, which then owns it.
+    MessageQueue *pictures; // VideoPicture, from the thread to the UI, which then owns it.
     Connector connector;    // Only the thread uses it.
 };
 
@@ -65,6 +72,18 @@ static void take_commands(ConnectorThread *thread)
         case END_RECEIVING:
             connector_end_receiving(&thread->connector);
             break;
+        case SHARE:
+            connector_share(&thread->connector);
+            break;
+        case TRY_STREAM_CODE:
+            connector_try_stream_code(&thread->connector, command.digits);
+            break;
+        case END_SHARING:
+            connector_end_sharing(&thread->connector);
+            break;
+        case END_VIEWING:
+            connector_end_viewing(&thread->connector);
+            break;
         }
     }
 }
@@ -85,6 +104,20 @@ static bool report_list(ConnectorThread *thread)
     return true;
 }
 
+// Gives the UI its own copy of the newest picture. Without room, the picture is left out.
+static void report_picture(ConnectorThread *thread)
+{
+    Connector *connector = &thread->connector;
+    if (connector->picture_arrived) {
+        VideoPicture copy;
+        if (video_picture_copy(&copy, &connector->picture) &&
+            !queue_push(thread->pictures, &copy)) {
+            video_picture_free(&copy);
+        }
+        connector->picture_arrived = false;
+    }
+}
+
 // Tells the UI what changed. If the queue is full, the newest status goes in later.
 static void report(ConnectorThread *thread)
 {
@@ -93,6 +126,7 @@ static void report(ConnectorThread *thread)
         queue_push(thread->statuses, &connector->status)) {
         connector->changed = false;
     }
+    report_picture(thread);
 }
 
 static void *run(void *argument)
@@ -110,7 +144,7 @@ static void *run(void *argument)
 
 static void free_thread(ConnectorThread *thread)
 {
-    // Lists that nobody took.
+    // Lists and pictures that nobody took.
     Command command;
     while (thread->commands != NULL && queue_try_pop(thread->commands, &command)) {
         file_batch_clear(&command.files);
@@ -119,6 +153,11 @@ static void free_thread(ConnectorThread *thread)
     while (thread->lists != NULL && queue_try_pop(thread->lists, &list)) {
         file_batch_clear(&list);
     }
+    VideoPicture picture;
+    while (thread->pictures != NULL && queue_try_pop(thread->pictures, &picture)) {
+        video_picture_free(&picture);
+    }
+    queue_destroy(thread->pictures);
     queue_destroy(thread->lists);
     queue_destroy(thread->commands);
     queue_destroy(thread->statuses);
@@ -136,8 +175,9 @@ ConnectorThread *connector_thread_start(NetSocket listener, const Device *self,
     thread->commands = queue_create(sizeof(Command), QUEUE_MAX);
     thread->statuses = queue_create(sizeof(ConnectorStatus), QUEUE_MAX);
     thread->lists = queue_create(sizeof(FileBatch), QUEUE_MAX);
+    thread->pictures = queue_create(sizeof(VideoPicture), PICTURES_MAX);
     if (thread->commands == NULL || thread->statuses == NULL || thread->lists == NULL ||
-        pthread_create(&thread->thread, NULL, run, thread) != 0) {
+        thread->pictures == NULL || pthread_create(&thread->thread, NULL, run, thread) != 0) {
         free_thread(thread);
         return NULL;
     }
@@ -190,6 +230,11 @@ bool connector_thread_try_file_code(ConnectorThread *thread, const char *digits,
     return push_digits(thread, (Command){.kind = TRY_FILE_CODE, .seen = *seen}, digits);
 }
 
+bool connector_thread_try_stream_code(ConnectorThread *thread, const char *digits)
+{
+    return push_digits(thread, (Command){.kind = TRY_STREAM_CODE}, digits);
+}
+
 bool connector_thread_send_files(ConnectorThread *thread, FileBatch *batch)
 {
     if (!queue_push(thread->commands, &(Command){.kind = SEND_FILES, .files = *batch})) {
@@ -202,6 +247,26 @@ bool connector_thread_send_files(ConnectorThread *thread, FileBatch *batch)
 bool connector_thread_next_list(ConnectorThread *thread, FileBatch *out)
 {
     return queue_try_pop(thread->lists, out);
+}
+
+bool connector_thread_next_picture(ConnectorThread *thread, VideoPicture *out)
+{
+    return queue_try_pop(thread->pictures, out);
+}
+
+bool connector_thread_share(ConnectorThread *thread)
+{
+    return queue_push(thread->commands, &(Command){.kind = SHARE});
+}
+
+bool connector_thread_end_sharing(ConnectorThread *thread)
+{
+    return queue_push(thread->commands, &(Command){.kind = END_SHARING});
+}
+
+bool connector_thread_end_viewing(ConnectorThread *thread)
+{
+    return queue_push(thread->commands, &(Command){.kind = END_VIEWING});
 }
 
 bool connector_thread_end_sending(ConnectorThread *thread)
