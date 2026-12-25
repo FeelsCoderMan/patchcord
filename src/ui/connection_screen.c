@@ -2,6 +2,7 @@
 
 #include "button.h"
 #include "style.h"
+#include "text.h"
 #include "text_field.h"
 
 #include <string.h>
@@ -125,8 +126,8 @@ static void draw_prompt(const ConnectionScreen *screen, const ConnectorStatus *s
                         int64_t now_ms)
 {
     const char *text = status->wrong_code ? "That code is wrong. Try again." : "Type its code.";
-    DrawText(TextFormat("%s Seconds left: %d", text, seconds_left(&status->code, now_ms)), MARGIN,
-             DETAIL_TOP, TEXT_SIZE, status->wrong_code ? COLOR_ERROR : COLOR_QUIET);
+    text_draw(TextFormat("%s Seconds left: %d", text, seconds_left(&status->code, now_ms)), MARGIN,
+              DETAIL_TOP, TEXT_SIZE, status->wrong_code ? COLOR_ERROR : COLOR_QUIET);
     text_field_draw(code_field(), screen->digits, FIELD_TEXT_SIZE);
     Button try = try_button();
     button_draw(&try, is_complete(screen));
@@ -135,26 +136,26 @@ static void draw_prompt(const ConnectionScreen *screen, const ConnectorStatus *s
 // Draws the code in two halves, "042 917", and how long it still works.
 static void draw_code(const Code *code, int64_t now_ms)
 {
-    DrawText(TextFormat("Seconds left: %d", seconds_left(code, now_ms)), MARGIN, DETAIL_TOP,
-             TEXT_SIZE, COLOR_QUIET);
-    DrawText(TextFormat("%.3s %s", code->digits, code->digits + CODE_LENGTH / 2), MARGIN, CODE_TOP,
-             CODE_SIZE, COLOR_ACCENT);
+    text_draw(TextFormat("Seconds left: %d", seconds_left(code, now_ms)), MARGIN, DETAIL_TOP,
+              TEXT_SIZE, COLOR_QUIET);
+    text_draw(TextFormat("%.3s %s", code->digits, code->digits + CODE_LENGTH / 2), MARGIN, CODE_TOP,
+              CODE_SIZE, COLOR_ACCENT);
 }
 
 void connection_screen_draw(const ConnectionScreen *screen, const ConnectorStatus *status,
                             int64_t now_ms)
 {
     Words words = words_for(status->state);
-    DrawText(words.headline, MARGIN, HEADLINE_TOP, HEADLINE_SIZE, COLOR_TEXT);
+    text_draw(words.headline, MARGIN, HEADLINE_TOP, HEADLINE_SIZE, COLOR_TEXT);
     NetIpText ip = net_ip_to_text(status->other.address.ip);
-    DrawText(TextFormat("%s  (%s)", status->other.name, ip.text), MARGIN, DEVICE_TOP, TEXT_SIZE,
-             COLOR_TEXT);
+    text_draw(TextFormat("%s  (%s)", status->other.name, ip.text), MARGIN, DEVICE_TOP, TEXT_SIZE,
+              COLOR_TEXT);
     if (status->state == CONNECTOR_SHOWING_CODE) {
         draw_code(&status->code, now_ms);
     } else if (status->state == CONNECTOR_ASKING) {
         draw_prompt(screen, status, now_ms);
     } else {
-        DrawText(words.detail, MARGIN, DETAIL_TOP, TEXT_SIZE, COLOR_QUIET);
+        text_draw(words.detail, MARGIN, DETAIL_TOP, TEXT_SIZE, COLOR_QUIET);
     }
     Button button = make_button(status->state);
     button_draw(&button, true);

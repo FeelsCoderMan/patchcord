@@ -24,6 +24,8 @@ CC     := clang
 # -isystem hides warnings from library headers, not from our code.
 CFLAGS := -std=c17 -O2 -g -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror \
           -Isrc -isystem $(RAYLIB_DIR)/src -isystem $(SODIUM_DIR)/include -DSODIUM_STATIC
+# Paths in #embed start at the project folder.
+CFLAGS += --embed-dir=.
 
 # The UI needs raylib.
 UI_DIRS := src src/ui
@@ -34,6 +36,9 @@ CORE_SRC  := $(filter-out %_linux.c %_windows.c,$(wildcard $(CORE_DIRS:=/*.c))) 
              $(wildcard $(CORE_DIRS:=/*_$(TARGET).c))
 SRC       := $(wildcard $(UI_DIRS:=/*.c)) $(CORE_SRC)
 HEADERS   := $(wildcard $(UI_DIRS:=/*.h) $(CORE_DIRS:=/*.h) tests/*.h)
+
+# src/ui/text.c puts it into the app.
+FONT := assets/NotoSans-Regular.ttf
 
 # Also the files of the other system.
 ALL_FILES := $(HEADERS) $(wildcard $(UI_DIRS:=/*.c) $(CORE_DIRS:=/*.c) tests/*.c)
@@ -108,7 +113,7 @@ format:
 clean:
 	rm -rf build
 
-$(APP): $(SRC) $(RAYLIB_LIB) $(SODIUM_LIB) $(HEADERS)
+$(APP): $(SRC) $(RAYLIB_LIB) $(SODIUM_LIB) $(HEADERS) $(FONT)
 	$(CC) $(CFLAGS) $(SRC) $(RAYLIB_LIB) $(SODIUM_LIB) -o $@ $(LDFLAGS) $(APP_LDFLAGS)
 
 $(TEST_DIR)/%$(EXE): tests/%.c $(CORE_SRC) $(SODIUM_LIB) $(HEADERS)

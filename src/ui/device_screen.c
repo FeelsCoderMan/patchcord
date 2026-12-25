@@ -2,6 +2,7 @@
 
 #include "button.h"
 #include "style.h"
+#include "text.h"
 #include "text_field.h"
 
 #define ROW_HEIGHT    50
@@ -139,11 +140,11 @@ static void draw_row(const Device *device, Rectangle row, bool selected)
     NetIpText ip = net_ip_to_text(device->address.ip);
     int x = (int)row.x + GAP;
     int y = (int)row.y + (ROW_HEIGHT - TEXT_SIZE) / 2;
-    int ip_x = (int)(row.x + row.width) - GAP - MeasureText(ip.text, TEXT_SIZE);
-    DrawText(ip.text, ip_x, y, TEXT_SIZE, COLOR_QUIET);
+    int ip_x = (int)(row.x + row.width) - GAP - text_width(ip.text, TEXT_SIZE);
+    text_draw(ip.text, ip_x, y, TEXT_SIZE, COLOR_QUIET);
     // A long name is cut off before it reaches the address.
     BeginScissorMode(x, y, ip_x - x - GAP, TEXT_SIZE);
-    DrawText(device->name, x, y, TEXT_SIZE, COLOR_TEXT);
+    text_draw(device->name, x, y, TEXT_SIZE, COLOR_TEXT);
     EndScissorMode();
 }
 
@@ -156,7 +157,7 @@ static void draw_heading(const DeviceScreen *screen, const DeviceList *devices)
         text = TextFormat("%s (%zu-%zu of %zu)", text, screen->first_row + 1,
                           screen->first_row + fit, devices->count);
     }
-    DrawText(text, MARGIN, LIST_TOP - GAP - TEXT_SIZE, TEXT_SIZE, COLOR_QUIET);
+    text_draw(text, MARGIN, LIST_TOP - GAP - TEXT_SIZE, TEXT_SIZE, COLOR_QUIET);
 }
 
 static void draw_devices(const DeviceScreen *screen, const DeviceList *devices)
@@ -169,8 +170,8 @@ static void draw_devices(const DeviceScreen *screen, const DeviceList *devices)
         }
     }
     if (devices->count == 0) {
-        DrawText("Looking for devices. Open Patchcord on the other one too.", MARGIN, LIST_TOP,
-                 TEXT_SIZE, COLOR_QUIET);
+        text_draw("Looking for devices. Open Patchcord on the other one too.", MARGIN, LIST_TOP,
+                  TEXT_SIZE, COLOR_QUIET);
     }
 }
 
@@ -178,13 +179,13 @@ static void draw_devices(const DeviceScreen *screen, const DeviceList *devices)
 static void draw_address(const DeviceScreen *screen)
 {
     int y = GetScreenHeight() - MARGIN - FIELD_HEIGHT;
-    DrawText("Not listed? Type its IP address and press Enter.", MARGIN, y - GAP - TEXT_SIZE,
-             TEXT_SIZE, COLOR_QUIET);
+    text_draw("Not listed? Type its IP address and press Enter.", MARGIN, y - GAP - TEXT_SIZE,
+              TEXT_SIZE, COLOR_QUIET);
     text_field_draw((Rectangle){MARGIN, (float)y, FIELD_WIDTH, FIELD_HEIGHT}, screen->typed.text,
                     TEXT_SIZE);
     if (screen->hint != NULL) {
         int text_y = y + (FIELD_HEIGHT - TEXT_SIZE) / 2;
-        DrawText(screen->hint, MARGIN + FIELD_WIDTH + 2 * GAP, text_y, TEXT_SIZE, COLOR_TEXT);
+        text_draw(screen->hint, MARGIN + FIELD_WIDTH + 2 * GAP, text_y, TEXT_SIZE, COLOR_TEXT);
     }
 }
 

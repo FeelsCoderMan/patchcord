@@ -3,6 +3,7 @@
 #include "ui/connection_screen.h"
 #include "ui/device_screen.h"
 #include "ui/style.h"
+#include "ui/text.h"
 
 #define WINDOW_WIDTH      960
 #define WINDOW_HEIGHT     600
@@ -85,10 +86,10 @@ static void draw(const App *app)
 {
     BeginDrawing();
     ClearBackground(COLOR_BACKGROUND);
-    DrawText("Patchcord", MARGIN, MARGIN, TITLE_SIZE, COLOR_TEXT);
+    text_draw("Patchcord", MARGIN, MARGIN, TITLE_SIZE, COLOR_TEXT);
     if (app->connector == NULL) {
-        DrawText("Cannot use the network. Is Patchcord already open?", MARGIN,
-                 2 * MARGIN + TITLE_SIZE, TEXT_SIZE, COLOR_TEXT);
+        text_draw("Cannot use the network. Is Patchcord already open?", MARGIN,
+                  2 * MARGIN + TITLE_SIZE, TEXT_SIZE, COLOR_TEXT);
     } else if (app->status.state == CONNECTOR_IDLE) {
         device_screen_draw(&app->device_screen, &app->devices);
     } else {
@@ -106,6 +107,7 @@ int main(void)
     }
     SetExitKey(KEY_NULL); // Escape cancels a request instead of closing the app.
     SetWindowMinSize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
+    text_load();
     static App app;
     bool network = net_start();
     bool started = network && start(&app);
@@ -123,6 +125,7 @@ int main(void)
     if (network) {
         net_stop();
     }
+    text_unload();
     CloseWindow();
     return 0;
 }
