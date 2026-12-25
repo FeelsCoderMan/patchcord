@@ -24,9 +24,11 @@ bool path_join(Path *out, const char *folder, const char *name);
 // The user's Downloads folder, without a slash at the end. False if no such folder exists.
 bool path_downloads(Path *out);
 
-// Like fopen, but also opens names such as "résumé.txt" on Windows. The mode "wbx" makes a new
-// file and fails if the name is taken.
+// Like fopen, but also opens names such as "résumé.txt" on Windows.
 FILE *path_open(const char *path, const char *mode);
+
+// Makes a new file for writing bytes. NULL if the name is taken.
+FILE *path_open_new(const char *path);
 
 // Gets the size of a file in bytes. False if it does not exist or is not a normal file.
 bool path_file_size(const char *path, uint64_t *out);

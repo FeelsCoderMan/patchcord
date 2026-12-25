@@ -26,6 +26,17 @@ static void test_open(void)
     CHECK(path_open("missing/file.txt", "rb") == NULL);
 }
 
+static void test_open_new(void)
+{
+    path_remove("new.txt"); // From an earlier run.
+    FILE *file = path_open_new("new.txt");
+    CHECK(file != NULL);
+    CHECK(path_open_new("new.txt") == NULL);
+    CHECK(fclose(file) == 0);
+    CHECK(path_open_new("new.txt") == NULL);
+    CHECK(path_open_new("missing/new.txt") == NULL);
+}
+
 static void test_file_info(void)
 {
     uint64_t size = 0;
@@ -113,6 +124,7 @@ static void test_downloads(void)
 int main(void)
 {
     test_open();
+    test_open_new();
     test_file_info();
     test_downloads();
     return 0;

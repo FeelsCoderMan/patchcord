@@ -91,6 +91,11 @@ FILE *path_open(const char *path, const char *mode)
     return fopen(path, mode);
 }
 
+FILE *path_open_new(const char *path)
+{
+    return fopen(path, "wbx");
+}
+
 bool path_file_size(const char *path, uint64_t *out)
 {
     struct stat info;

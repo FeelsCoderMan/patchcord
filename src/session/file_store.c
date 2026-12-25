@@ -71,7 +71,7 @@ bool file_saver_open(FileSaver *out, const char *folder, const FileEntry *file)
         if (!path_join(&out->part, folder, name)) {
             return false;
         }
-        out->file = path_open(out->part.text, "wbx");
+        out->file = path_open_new(out->part.text);
     }
     return out->file != NULL;
 }

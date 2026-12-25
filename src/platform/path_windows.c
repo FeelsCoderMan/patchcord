@@ -1,7 +1,11 @@
 #include "path.h"
 
 #include <windows.h>
+#include <fcntl.h>
+#include <io.h>
+#include <share.h>
 #include <shlobj.h>
+#include <sys/stat.h>
 
 // Windows uses UTF-16 for names.
 typedef struct {
@@ -42,6 +46,23 @@ FILE *path_open(const char *path, const char *mode)
         return NULL;
     }
     return _wfopen(wide_path.text, wide_mode.text);
+}
+
+FILE *path_open_new(const char *path)
+{
+    // The mode "x" of fopen does nothing in the C library that MinGW uses.
+    WideText wide_path;
+    int file = -1;
+    if (!to_wide(&wide_path, path) ||
+        _wsopen_s(&file, wide_path.text, _O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY, _SH_DENYNO,
+                  _S_IREAD | _S_IWRITE) != 0) {
+        return NULL;
+    }
+    FILE *stream = _fdopen(file, "wb");
+    if (stream == NULL) {
+        _close(file);
+    }
+    return stream;
 }
 
 bool path_file_size(const char *path, uint64_t *out)
