@@ -15,7 +15,8 @@ typedef struct {
     ConnectorThread *connector; // Also NULL then.
     ConnectorStatus status;
     DeviceList devices;
-    DeviceScreen screen;
+    DeviceScreen device_screen;
+    ConnectionScreen connection_screen;
 } App;
 
 // Starts to look for devices and to accept requests. False if a port is taken.
@@ -58,14 +59,18 @@ static void update_network(App *app)
 static void update_screen(App *app)
 {
     if (app->status.state == CONNECTOR_IDLE) {
-        if (device_screen_update(&app->screen, &app->devices, app->discovery)) {
+        if (device_screen_update(&app->device_screen, &app->devices, app->discovery)) {
             size_t selected = device_list_selected(&app->devices);
             connector_thread_request(app->connector, &app->devices.items[selected].device);
         }
         return;
     }
-    switch (connection_screen_update(&app->status)) {
+    switch (connection_screen_update(&app->connection_screen, &app->status)) {
     case CONNECTION_SCREEN_STAY:
+        break;
+    case CONNECTION_SCREEN_TRY_CODE:
+        connector_thread_try_code(app->connector, app->connection_screen.digits);
+        app->connection_screen = (ConnectionScreen){0};
         break;
     case CONNECTION_SCREEN_END:
         connector_thread_end(app->connector);
@@ -85,9 +90,9 @@ static void draw(const App *app)
         DrawText("Cannot use the network. Is Patchcord already open?", MARGIN,
                  2 * MARGIN + TITLE_SIZE, TEXT_SIZE, COLOR_TEXT);
     } else if (app->status.state == CONNECTOR_IDLE) {
-        device_screen_draw(&app->screen, &app->devices);
+        device_screen_draw(&app->device_screen, &app->devices);
     } else {
-        connection_screen_draw(&app->status, clock_now_ms());
+        connection_screen_draw(&app->connection_screen, &app->status, clock_now_ms());
     }
     EndDrawing();
 }

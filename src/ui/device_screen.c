@@ -2,8 +2,7 @@
 
 #include "button.h"
 #include "style.h"
-
-#include <string.h>
+#include "text_field.h"
 
 #define ROW_HEIGHT    50
 #define ROW_STEP      (ROW_HEIGHT + GAP)
@@ -51,22 +50,16 @@ static size_t device_under_mouse(const DeviceScreen *screen, const DeviceList *d
     return devices->count;
 }
 
-// Tells whether a key was pressed now, or is held down long enough to repeat.
-static bool is_typed(int key)
-{
-    return IsKeyPressed(key) || IsKeyPressedRepeat(key);
-}
-
 // Selects a device with the mouse or the arrow keys, and scrolls to it.
 static void update_selection(DeviceScreen *screen, DeviceList *devices)
 {
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
         device_list_select(devices, device_under_mouse(screen, devices));
     }
-    if (!is_typed(KEY_DOWN) && !is_typed(KEY_UP)) {
+    if (!key_typed(KEY_DOWN) && !key_typed(KEY_UP)) {
         return;
     }
-    if (is_typed(KEY_DOWN)) {
+    if (key_typed(KEY_DOWN)) {
         device_list_select_next(devices);
     } else {
         device_list_select_previous(devices);
@@ -95,25 +88,6 @@ static void update_scroll(DeviceScreen *screen, const DeviceList *devices)
     }
 }
 
-// Adds typed digits and dots to the address, and removes the last one on Backspace.
-static void edit_address(DeviceScreen *screen)
-{
-    NetIpText *typed = &screen->typed;
-    size_t length = strlen(typed->text);
-    for (int key = GetCharPressed(); key != 0; key = GetCharPressed()) {
-        bool allowed = (key >= '0' && key <= '9') || key == '.';
-        if (allowed && length + 1 < sizeof typed->text) {
-            typed->text[length++] = (char)key;
-            screen->hint = NULL;
-        }
-    }
-    if (length > 0 && is_typed(KEY_BACKSPACE)) {
-        length--;
-        screen->hint = NULL;
-    }
-    typed->text[length] = '\0';
-}
-
 // Asks the typed address whether it has Patchcord open.
 static void submit_address(DeviceScreen *screen, Discovery *discovery)
 {
@@ -140,7 +114,9 @@ bool device_screen_update(DeviceScreen *screen, DeviceList *devices, Discovery *
 {
     update_selection(screen, devices);
     update_scroll(screen, devices);
-    edit_address(screen);
+    if (text_field_edit(screen->typed.text, sizeof screen->typed.text, "0123456789.")) {
+        screen->hint = NULL;
+    }
     bool selected = device_list_selected(devices) < devices->count;
     Button button = connect_button();
     if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
@@ -204,11 +180,10 @@ static void draw_address(const DeviceScreen *screen)
     int y = GetScreenHeight() - MARGIN - FIELD_HEIGHT;
     DrawText("Not listed? Type its IP address and press Enter.", MARGIN, y - GAP - TEXT_SIZE,
              TEXT_SIZE, COLOR_QUIET);
-    DrawRectangle(MARGIN, y, FIELD_WIDTH, FIELD_HEIGHT, COLOR_BOX);
-    DrawRectangleLines(MARGIN, y, FIELD_WIDTH, FIELD_HEIGHT, COLOR_BORDER);
-    int text_y = y + (FIELD_HEIGHT - TEXT_SIZE) / 2;
-    DrawText(TextFormat("%s_", screen->typed.text), MARGIN + GAP, text_y, TEXT_SIZE, COLOR_TEXT);
+    text_field_draw((Rectangle){MARGIN, (float)y, FIELD_WIDTH, FIELD_HEIGHT}, screen->typed.text,
+                    TEXT_SIZE);
     if (screen->hint != NULL) {
+        int text_y = y + (FIELD_HEIGHT - TEXT_SIZE) / 2;
         DrawText(screen->hint, MARGIN + FIELD_WIDTH + 2 * GAP, text_y, TEXT_SIZE, COLOR_TEXT);
     }
 }

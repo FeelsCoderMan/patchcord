@@ -13,6 +13,9 @@ typedef enum {
     REJECTED,
 } MessageKind;
 
+// How many bytes at the end of a request tell how long the code works.
+#define TTL_SIZE 2
+
 // Sends one message. The parts are put together in order; the second may be empty.
 static void send_parts(Pairing *pairing, MessageKind kind, CpaceBytes first, CpaceBytes second)
 {
@@ -153,18 +156,42 @@ static bool on_proof(Pairing *pairing, const ChannelMessage *message, int64_t no
     return true;
 }
 
+// Adds how many seconds the code works to the end of the request.
+static void add_ttl(NetDatagram *request, int seconds)
+{
+    request->data[request->size++] = (unsigned char)(seconds >> 8);
+    request->data[request->size++] = (unsigned char)(seconds & 0xFF);
+}
+
+// Reads what add_ttl added. 0 if it is missing or longer than any code may work.
+static int read_ttl(const NetDatagram *request)
+{
+    if (request->size < TTL_SIZE) {
+        return 0;
+    }
+    const unsigned char *end = request->data + request->size;
+    int seconds = end[-2] << 8 | end[-1];
+    return seconds <= CODE_TTL_MAX_SECONDS ? seconds : 0;
+}
+
 // Responder: a request came. Shows who asks; the name is cleaned while reading.
 static bool on_request(Pairing *pairing, const ChannelMessage *message, int64_t now_ms)
 {
-    DiscoveryMessage request;
     pairing->request.size = message->size;
     memcpy(pairing->request.data, message->data, message->size);
-    if (pairing->state != PAIRING_WAITING || !discovery_message_read(&request, &pairing->request)) {
+    int ttl_seconds = read_ttl(&pairing->request);
+    if (pairing->state != PAIRING_WAITING || ttl_seconds == 0) {
+        return false;
+    }
+    NetDatagram without_ttl = pairing->request;
+    without_ttl.size -= TTL_SIZE;
+    DiscoveryMessage request;
+    if (!discovery_message_read(&request, &without_ttl)) {
         return false;
     }
     pairing->other = request.device;
-    // The requester says when its code expires. If it disappears, no code lasts longer than this.
-    pairing->code.expires_ms = now_ms + (int64_t)CODE_TTL_MAX_SECONDS * 1000 + PAIRING_ANSWER_MS;
+    // The requester also says when its code expires. This is for when it disappears.
+    pairing->code.expires_ms = now_ms + (int64_t)ttl_seconds * 1000;
     pairing->state = PAIRING_ASKING;
     return true;
 }
@@ -282,6 +309,7 @@ bool pairing_request(Pairing *out, const PairingLink *link, const CodeRules *rul
         !discovery_message_write(&out->request, &request)) {
         return false;
     }
+    add_ttl(&out->request, rules->ttl_seconds);
     send_parts(out, REQUEST, (CpaceBytes){out->request.data, out->request.size}, (CpaceBytes){0});
     return out->state != PAIRING_FAILED;
 }

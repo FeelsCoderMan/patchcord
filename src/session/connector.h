@@ -3,6 +3,16 @@
 
 #include "connection.h"
 
+// After our user rejects a device, it cannot ask again for this long.
+#define CONNECTOR_PAUSE_MS   30000
+#define CONNECTOR_PAUSED_MAX 8
+
+// A device that must wait, by its address, because it can change its name and id.
+typedef struct {
+    uint32_t ip;
+    int64_t until_ms;
+} PausedDevice;
+
 typedef enum {
     CONNECTOR_IDLE,
     CONNECTOR_REACHING,     // Requester: opening the link to the other device.
@@ -25,7 +35,7 @@ typedef enum {
 typedef struct {
     ConnectorState state;
     Device other;
-    Code code;       // Only in CONNECTOR_SHOWING_CODE.
+    Code code; // The digits only in CONNECTOR_SHOWING_CODE, the time also in CONNECTOR_ASKING.
     bool wrong_code; // Only in CONNECTOR_ASKING: the last code was wrong.
 } ConnectorStatus;
 
@@ -40,6 +50,8 @@ typedef struct {
     NetSocket reaching; // Only in CONNECTOR_REACHING.
     int64_t reach_by_ms;
     NetAddress from; // Where the last request came from.
+    PausedDevice paused[CONNECTOR_PAUSED_MAX];
+    size_t next_paused; // The place that is used next, the oldest one.
     Pairing pairing;
     Connection connection;
 } Connector;

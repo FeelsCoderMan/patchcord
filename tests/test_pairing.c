@@ -158,9 +158,20 @@ static void send_as_requester(Pair *pair, const ChannelMessage *message)
     pairing_update(&pair->responder, 0);
 }
 
+// The first part of a request: who asks.
+static ChannelMessage request_without_ttl(void)
+{
+    NetDatagram datagram;
+    CHECK(discovery_message_write(&datagram,
+                                  &(DiscoveryMessage){DISCOVERY_ASK, DISCOVERY_RECEIVER, LAPTOP}));
+    ChannelMessage request = {.kind = 1, .size = datagram.size};
+    memcpy(request.data, datagram.data, datagram.size);
+    return request;
+}
+
 // REFUSED with CODE_OPEN means "wrong code, try again". It must not replace the request, and it
 // must not come before the user typed a code.
-static void test_refused_too_early(void)
+static void test_bad_messages(void)
 {
     static const ChannelMessage try_again = {.kind = 6, .size = 1, .data = {CODE_OPEN}};
     static Pair pair;
@@ -171,6 +182,22 @@ static void test_refused_too_early(void)
     CHECK(pair.responder.state == PAIRING_FAILED);
     pairing_close(&pair.responder);
     net_close(sockets.a);
+
+    // A request that does not say how long the code works, or too long.
+    static const unsigned char too_long[] = {(CODE_TTL_MAX_SECONDS + 1) >> 8,
+                                             (CODE_TTL_MAX_SECONDS + 1) & 0xFF};
+    for (size_t size = 0; size <= sizeof too_long; size += sizeof too_long) {
+        sockets = tcp_pair();
+        channel_open(&pair.requester.channel, sockets.a);
+        pairing_respond(&pair.responder, &(PairingLink){.socket = sockets.b, .self = DESKTOP}, 0);
+        ChannelMessage request = request_without_ttl();
+        memcpy(request.data + request.size, too_long, size);
+        request.size += size;
+        send_as_requester(&pair, &request);
+        CHECK(pair.responder.state == PAIRING_FAILED);
+        pairing_close(&pair.responder);
+        net_close(sockets.a);
+    }
 
     Pair *asked = start(DESKTOP);
     send_as_requester(asked, &try_again);
@@ -202,8 +229,7 @@ static void test_silent_requester(void)
 
     // It disappears while the user looks at the prompt.
     Pair *pair = start(DESKTOP);
-    int64_t longest = (int64_t)CODE_TTL_MAX_SECONDS * 1000 + PAIRING_ANSWER_MS;
-    check_ends(&pair->responder, longest, PAIRING_EXPIRED);
+    check_ends(&pair->responder, (int64_t)RULES.ttl_seconds * 1000, PAIRING_EXPIRED);
     stop(pair);
 
     // It disappears after the user typed the code.
@@ -222,7 +248,7 @@ int main(void)
     test_reject();
     test_other_device();
     test_broken_link();
-    test_refused_too_early();
+    test_bad_messages();
     test_silent_requester();
     net_stop();
     return 0;

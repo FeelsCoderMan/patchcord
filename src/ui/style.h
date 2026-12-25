@@ -15,4 +15,5 @@
 #define COLOR_QUIET       (Color){94, 104, 120, 255}
 #define COLOR_ACCENT      (Color){37, 99, 235, 255}
 #define COLOR_ACCENT_DARK (Color){29, 78, 190, 255}
+#define COLOR_ERROR       (Color){185, 28, 28, 255}
 #define COLOR_SELECTED    (Color){228, 237, 255, 255}

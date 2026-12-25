@@ -42,6 +42,25 @@ void connector_try_code(Connector *connector, const char *digits)
     }
 }
 
+// Makes the device that asked last wait before it can ask again.
+static void pause_device(Connector *connector)
+{
+    int64_t until_ms = clock_now_ms() + CONNECTOR_PAUSE_MS;
+    connector->paused[connector->next_paused] = (PausedDevice){connector->from.ip, until_ms};
+    connector->next_paused = (connector->next_paused + 1) % CONNECTOR_PAUSED_MAX;
+}
+
+static bool is_paused(const Connector *connector, uint32_t ip)
+{
+    for (size_t i = 0; i < CONNECTOR_PAUSED_MAX; i++) {
+        const PausedDevice *paused = &connector->paused[i];
+        if (paused->ip == ip && clock_now_ms() < paused->until_ms) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void connector_end(Connector *connector)
 {
     switch (connector->status.state) {
@@ -50,6 +69,7 @@ void connector_end(Connector *connector)
         break;
     case CONNECTOR_ASKING:
         pairing_reject(&connector->pairing);
+        pause_device(connector);
         pairing_close(&connector->pairing);
         break;
     case CONNECTOR_SHOWING_CODE:
@@ -74,7 +94,7 @@ static void accept_device(Connector *connector)
     if (net_tcp_accept(connector->listener, &socket, &from) != NET_OK) {
         return;
     }
-    if (is_busy(connector)) {
+    if (is_busy(connector) || is_paused(connector, from.ip)) {
         net_close(socket);
         return;
     }
@@ -130,6 +150,7 @@ static void show_request(Connector *connector)
     }
     connector->status = (ConnectorStatus){
         .other = connector->pairing.other,
+        .code = {.expires_ms = connector->pairing.code.expires_ms},
         .wrong_code = connector->pairing.wrong_code,
     };
     connector->status.other.address = connector->from;

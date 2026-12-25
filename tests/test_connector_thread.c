@@ -41,14 +41,6 @@ static void test_connect_and_stop(void)
 
     CHECK(connector_thread_request(requester, &desktop));
     next(requester, CONNECTOR_REACHING);
-    next(requester, CONNECTOR_SHOWING_CODE);
-    CHECK(next(responder, CONNECTOR_ASKING).other.id == laptop.id);
-    CHECK(connector_thread_end(responder));
-    next(responder, CONNECTOR_IDLE);
-    next(requester, CONNECTOR_REJECTED);
-
-    CHECK(connector_thread_request(requester, &desktop));
-    next(requester, CONNECTOR_REACHING);
     Code code = next(requester, CONNECTOR_SHOWING_CODE).code;
     next(responder, CONNECTOR_ASKING);
     CHECK(!connector_thread_try_code(responder, "12345"));
@@ -61,6 +53,16 @@ static void test_connect_and_stop(void)
     // Stopping one tells the other.
     connector_thread_stop(requester);
     next(responder, CONNECTOR_ENDED);
+
+    requester = start(&laptop);
+    CHECK(connector_thread_request(requester, &desktop));
+    next(requester, CONNECTOR_REACHING);
+    next(requester, CONNECTOR_SHOWING_CODE);
+    CHECK(next(responder, CONNECTOR_ASKING).other.id == laptop.id);
+    CHECK(connector_thread_end(responder));
+    next(responder, CONNECTOR_IDLE);
+    next(requester, CONNECTOR_REJECTED);
+    connector_thread_stop(requester);
     connector_thread_stop(responder);
 }
 

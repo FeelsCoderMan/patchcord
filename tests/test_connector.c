@@ -59,6 +59,7 @@ static Code ask(Pair *pair)
     CHECK(strcmp(asked->other.name, LAPTOP.name) == 0);
     CHECK(asked->other.address.ip == NET_IP_LOOPBACK);
     CHECK(!asked->wrong_code && asked->code.digits[0] == '\0');
+    CHECK(asked->code.expires_ms >= pair->laptop.status.code.expires_ms);
     return pair->laptop.status.code;
 }
 
@@ -102,6 +103,13 @@ static void test_reject_and_cancel(void)
     ask(pair);
     connector_end(&pair->desktop);
     run_until(pair, CONNECTOR_REJECTED, CONNECTOR_IDLE);
+
+    // It cannot ask again right away, and our user does not hear of it.
+    pair->desktop.changed = false;
+    connector_request(&pair->laptop, &pair->desktop.self);
+    run_until(pair, CONNECTOR_FAILED, CONNECTOR_IDLE);
+    CHECK(!pair->desktop.changed);
+    pair->desktop.paused[0].until_ms = clock_now_ms(); // The pause is over.
     ask(pair);
     connector_end(&pair->laptop);
     run_until(pair, CONNECTOR_IDLE, CONNECTOR_FAILED);
