@@ -109,7 +109,7 @@ typedef struct {
     NetSocket socket;
     bool want_read;
     bool want_write;
-    bool can_read;  // Set by net_wait. Also set on errors, so the next call reports them.
+    bool can_read; // Set by net_wait. Also set on errors, so the next call reports them.
     bool can_write;
 } NetWaitItem;
 

@@ -22,13 +22,16 @@ typedef struct {
     size_t size;
 } Length;
 
+// Set in every byte of a length but the last.
+#define MORE_BYTES 0x80
+
 // Writes a length, 7 bits per byte, the smallest part first. 127 gives 7F, 128 gives 80 01.
 static Length write_length(size_t value)
 {
     Length length = {0};
-    while (value >= 128) {
-        length.bytes[length.size++] = (unsigned char)((value & 0x7F) | 0x80);
-        value >>= 7;
+    while (value >= MORE_BYTES) {
+        length.bytes[length.size++] = (unsigned char)(value % MORE_BYTES | MORE_BYTES);
+        value /= MORE_BYTES;
     }
     length.bytes[length.size++] = (unsigned char)value;
     return length;
@@ -62,8 +65,8 @@ static void hash_message(crypto_hash_sha512_state *hash, const CpaceMessage *mes
 static size_t zero_count(size_t code_size)
 {
     size_t name_size = strlen(SUITE_NAME);
-    size_t used = 1 + write_length(name_size).size + name_size +
-                  write_length(code_size).size + code_size;
+    size_t used = 1 + write_length(name_size).size + name_size + write_length(code_size).size +
+                  code_size;
     return used < HASH_BLOCK ? HASH_BLOCK - used : 0;
 }
 
@@ -105,8 +108,8 @@ bool cpace_make_share(CpaceMessage *out, const CpaceSecret *secret, const CpaceI
 
 bool cpace_make_key(CpaceKey *out, const CpaceSide *side, const CpaceMessages *messages)
 {
-    const CpaceMessage *other =
-        side->role == CPACE_REQUESTER ? &messages->responder : &messages->requester;
+    const CpaceMessage *other = side->role == CPACE_REQUESTER ? &messages->responder
+                                                              : &messages->requester;
     Point shared;
     // Fails for bytes that are no point and for the neutral point, as the draft demands.
     if (crypto_scalarmult_ristretto255(shared.bytes, side->secret.scalar, other->share) != 0) {

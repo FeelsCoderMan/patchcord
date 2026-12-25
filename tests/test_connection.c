@@ -270,7 +270,7 @@ static void test_silence(void)
     CHECK(b.state == CONNECTION_LOST);
 
     // A device that only receives shows that it is there, even if it never gets to update.
-    CHECK(connection_receive(&a, &message, 2 * CONNECTION_ALIVE_EVERY_MS) == NET_AGAIN);
+    CHECK(connection_receive(&a, &message, (int64_t)2 * CONNECTION_ALIVE_EVERY_MS) == NET_AGAIN);
     CHECK(a.sending.count == 2);
     connection_close(&a);
     connection_close(&b);

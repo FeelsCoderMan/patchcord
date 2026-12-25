@@ -72,8 +72,7 @@ static bool pop(MessageQueue *queue, void *message, bool wait)
     }
     bool ok = queue->count > 0;
     if (ok) {
-        memcpy(message, queue->messages + queue->first * queue->message_size,
-               queue->message_size);
+        memcpy(message, queue->messages + queue->first * queue->message_size, queue->message_size);
         queue->first = (queue->first + 1) % queue->capacity;
         queue->count--;
     }

@@ -42,8 +42,8 @@ static bool make_share(Pairing *pairing, CpaceMessage *own)
     size_t size = pairing->request.size;
     memcpy(channel, pairing->request.data, size);
     uint64_t id = pairing->role == CPACE_REQUESTER ? pairing->other.id : pairing->self.id;
-    for (int shift = 56; shift >= 0; shift -= 8) {
-        channel[size++] = (unsigned char)(id >> shift);
+    for (size_t i = sizeof id; i > 0; i--) {
+        channel[size++] = (unsigned char)(id >> (8 * (i - 1)));
     }
     CpaceInputs inputs = {
         .code = {pairing->code.digits, CODE_LENGTH},
@@ -72,13 +72,20 @@ static bool check_tag(const Pairing *pairing, const CpaceMessage *message, const
     return cpace_same_tag(&tag, &expected);
 }
 
+// Tells what the requester does after a refusal: CODE_OPEN gives PAIRING_WAITING.
+static PairingState state_after(CodeState reason)
+{
+    if (reason == CODE_OPEN) {
+        return PAIRING_WAITING;
+    }
+    return reason == CODE_EXPIRED ? PAIRING_EXPIRED : PAIRING_NO_TRIES;
+}
+
 // Requester: tells the responder why there is no connection, or that it may try again.
 static void refuse(Pairing *pairing, CodeState reason)
 {
     unsigned char byte = (unsigned char)reason;
-    pairing->state = reason == CODE_OPEN      ? PAIRING_WAITING
-                     : reason == CODE_EXPIRED ? PAIRING_EXPIRED
-                                              : PAIRING_NO_TRIES;
+    pairing->state = state_after(reason);
     send_parts(pairing, REFUSED, (CpaceBytes){&byte, 1}, (CpaceBytes){0});
 }
 
@@ -152,13 +159,12 @@ static bool on_request(Pairing *pairing, const ChannelMessage *message, int64_t 
     DiscoveryMessage request;
     pairing->request.size = message->size;
     memcpy(pairing->request.data, message->data, message->size);
-    if (pairing->state != PAIRING_WAITING ||
-        !discovery_message_read(&request, &pairing->request)) {
+    if (pairing->state != PAIRING_WAITING || !discovery_message_read(&request, &pairing->request)) {
         return false;
     }
     pairing->other = request.device;
     // The requester says when its code expires. If it disappears, no code lasts longer than this.
-    pairing->code.expires_ms = now_ms + CODE_TTL_MAX_SECONDS * 1000 + PAIRING_ANSWER_MS;
+    pairing->code.expires_ms = now_ms + (int64_t)CODE_TTL_MAX_SECONDS * 1000 + PAIRING_ANSWER_MS;
     pairing->state = PAIRING_ASKING;
     return true;
 }

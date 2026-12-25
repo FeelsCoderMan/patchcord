@@ -22,7 +22,7 @@ static void test_open(void)
     FILE *file = path_open(UNICODE_NAME, "rb");
     CHECK(file != NULL);
     CHECK(fread(text, 1, sizeof text, file) == 5 && strcmp(text, "hello") == 0);
-    fclose(file);
+    CHECK(fclose(file) == 0);
     CHECK(path_open("missing/file.txt", "rb") == NULL);
 }
 
@@ -53,7 +53,7 @@ static void check_downloads(const char *user_dirs, const char *expected)
     CHECK(path_downloads(&found) == (expected != NULL));
     if (expected != NULL) {
         Path full;
-        snprintf(full.text, sizeof full.text, "%s/%s", getenv("HOME"), expected);
+        CHECK(snprintf(full.text, sizeof full.text, "%s/%s", getenv("HOME"), expected) > 0);
         CHECK(strcmp(found.text, full.text) == 0);
     }
 }
@@ -79,8 +79,8 @@ static void test_downloads(void)
     check_downloads("", "Downloads");
 
     Path line;
-    snprintf(line.text, sizeof line.text, "XDG_DOWNLOAD_DIR=\"%.2000s/Incoming\"\n",
-             getenv("HOME"));
+    CHECK(snprintf(line.text, sizeof line.text, "XDG_DOWNLOAD_DIR=\"%.2000s/Incoming\"\n",
+                   getenv("HOME")) > 0);
     check_downloads(line.text, "Incoming");
 }
 #else

@@ -28,5 +28,6 @@ Run the `code-review` skill only where an issue asks for it, because it uses a l
 ## Done means
 
 - The app builds, runs and passes its tests on Linux and as `TARGET=windows` under Wine.
+- `make lint` passes on Linux and with `TARGET=windows`, and `make sanitize` passes. Fix a finding instead of silencing it. If it is wrong, silence that one line and say why.
 - The pull request says plainly what still needs a real Windows device.
 - The README and docs still describe the code.

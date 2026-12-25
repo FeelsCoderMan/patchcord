@@ -15,8 +15,8 @@ static bool to_wide(WideText *out, const char *text)
 
 static bool to_utf8(Path *out, const wchar_t *text)
 {
-    return WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text, -1, out->text, PATH_SIZE,
-                               NULL, NULL) > 0;
+    return WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text, -1, out->text, PATH_SIZE, NULL,
+                               NULL) > 0;
 }
 
 static bool folder_exists(const wchar_t *path)

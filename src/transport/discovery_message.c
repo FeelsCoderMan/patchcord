@@ -10,16 +10,16 @@ static const char MAGIC[9] = {'P', 'A', 'T', 'C', 'H', 'C', 'O', 'R', 'D'};
 // Where each part of the message starts. The name fills the rest.
 enum {
     VERSION_AT = sizeof MAGIC,
-    KIND_AT,
-    ID_AT,
-    NAME_AT = ID_AT + 8,
+    KIND_AT = VERSION_AT + 1,
+    ID_AT = KIND_AT + 1,
+    NAME_AT = ID_AT + sizeof(uint64_t),
 };
 
 // Writes a number as 8 bytes, the biggest part first, so every computer reads it the same.
 static void write_u64(unsigned char *out, uint64_t value)
 {
-    for (int i = 7; i >= 0; i--) {
-        out[i] = (unsigned char)(value & 0xFF);
+    for (size_t i = sizeof value; i > 0; i--) {
+        out[i - 1] = (unsigned char)(value & 0xFF);
         value >>= 8;
     }
 }

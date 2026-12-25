@@ -5,6 +5,9 @@
 
 #include <string.h>
 
+#define WINDOW_WIDTH  960
+#define WINDOW_HEIGHT 600
+
 #define MARGIN      40
 #define TITLE_SIZE  40
 #define TEXT_SIZE   20
@@ -100,7 +103,7 @@ static void draw(const App *app)
 int main(void)
 {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
-    InitWindow(960, 600, "Patchcord");
+    InitWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "Patchcord");
     if (!IsWindowReady()) {
         return 1;
     }

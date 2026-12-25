@@ -202,7 +202,7 @@ static void test_silent_requester(void)
 
     // It disappears while the user looks at the prompt.
     Pair *pair = start(DESKTOP);
-    int64_t longest = CODE_TTL_MAX_SECONDS * 1000 + PAIRING_ANSWER_MS;
+    int64_t longest = (int64_t)CODE_TTL_MAX_SECONDS * 1000 + PAIRING_ANSWER_MS;
     check_ends(&pair->responder, longest, PAIRING_EXPIRED);
     stop(pair);
 

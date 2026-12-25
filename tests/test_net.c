@@ -3,7 +3,7 @@
 
 #include <string.h>
 
-#define WAIT_MS 2000
+#define WAIT_MS         2000
 // Windows tries a refused connection several times before it gives up.
 #define REFUSED_WAIT_MS 5000
 

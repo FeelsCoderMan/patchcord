@@ -273,8 +273,7 @@ NetResult net_tcp_connect_result(NetSocket socket)
 {
     int error = 0;
     socklen_t length = sizeof error;
-    if (getsockopt(raw(socket), SOL_SOCKET, SO_ERROR, (char *)&error, &length) != 0 ||
-        error != 0) {
+    if (getsockopt(raw(socket), SOL_SOCKET, SO_ERROR, (char *)&error, &length) != 0 || error != 0) {
         return NET_ERROR;
     }
     struct sockaddr_in address;

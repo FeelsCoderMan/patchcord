@@ -1,0 +1,10 @@
+# `make format` applies this style.
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 100
+BreakBeforeBraces: Linux
+PenaltyBreakAssignment: 100
+AllowShortFunctionsOnASingleLine: None
+AlignConsecutiveMacros: AcrossComments
+# windows.h must come before the other Windows headers.
+SortIncludes: Never

@@ -7,7 +7,8 @@ simple UI, to send files and share your screen without using the internet.
 
 ## Requirements
 
-**Fedora 44:** clang 22, lld 22 and GNU Make 4.4
+**Fedora 44:** clang 22, lld 22 and GNU Make 4.4. `make lint` and `make format` also need
+`clang-tools-extra`.
 
 **Windows:** [MSYS2](https://www.msys2.org/). In its CLANG64 terminal, run
 `pacman -S make mingw-w64-clang-x86_64-clang`
@@ -32,6 +33,9 @@ The commands are the same on both systems.
 | `make build`                | Builds for the system you are on                           |
 | `make run`                  | Builds if needed, then starts the app                      |
 | `make test`                 | Builds and runs the tests                                  |
+| `make lint`                 | Checks the code for bugs, risky code and formatting        |
+| `make format`               | Formats the code                                           |
+| `make sanitize`             | Runs the tests and finds memory errors (Linux only)        |
 | `make clean`                | Deletes everything that was built                          |
 | `make build TARGET=windows` | Builds the Windows app on Linux (needs MinGW-w64 and LLVM) |
 | `make test TARGET=windows`  | Runs the Windows tests on Linux (also needs Wine)          |

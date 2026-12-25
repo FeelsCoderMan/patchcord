@@ -1,4 +1,5 @@
 // Makes stdlib.h declare rand_s.
+// Windows chose this name. NOLINTNEXTLINE(*-reserved-identifier,cert-dcl*)
 #define _CRT_RAND_S
 #include "random.h"
 

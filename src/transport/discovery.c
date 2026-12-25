@@ -11,10 +11,10 @@
 
 #define ASK_EVERY_MS 2000
 // How long the thread sleeps at most before it looks at new addresses or stops.
-#define WAIT_MS 100
-#define FOUND_MAX 64
+#define WAIT_MS      100
+#define FOUND_MAX    64
 // The broadcast address and those that the user typed.
-#define TARGETS_MAX 16
+#define TARGETS_MAX  16
 
 struct Discovery {
     pthread_t thread;

@@ -3,8 +3,8 @@
 
 #include "pairing.h"
 
-#define CONNECTION_KEY_SIZE 32
-#define CONNECTION_TAG_SIZE 16
+#define CONNECTION_KEY_SIZE  32
+#define CONNECTION_TAG_SIZE  16
 // One byte of each channel message holds the hidden kind.
 #define CONNECTION_DATA_SIZE (CHANNEL_DATA_SIZE - 1 - CONNECTION_TAG_SIZE)
 

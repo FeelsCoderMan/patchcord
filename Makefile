@@ -33,6 +33,9 @@ CORE_SRC  := $(filter-out %_linux.c %_windows.c,$(wildcard $(CORE_DIRS:=/*.c))) 
 SRC       := $(wildcard src/*.c) $(CORE_SRC)
 HEADERS   := $(wildcard src/*.h $(CORE_DIRS:=/*.h) tests/*.h)
 
+# Also the files of the other system.
+ALL_FILES := $(HEADERS) $(wildcard src/*.c $(CORE_DIRS:=/*.c) tests/*.c)
+
 # Every tests/test_*.c is a program of its own.
 TEST_DIR := $(BUILD_DIR)/tests
 
@@ -69,7 +72,10 @@ endif
 
 TESTS := $(patsubst tests/%.c,$(TEST_DIR)/%$(EXE),$(wildcard tests/test_*.c))
 
-.PHONY: build run test clean
+# Finds memory errors and undefined behaviour while the tests run.
+SANITIZE_FLAGS := -fsanitize=address,undefined -fno-sanitize-recover=all
+
+.PHONY: build run test sanitize lint format clean
 
 build: $(APP)
 
@@ -81,6 +87,21 @@ test: $(TESTS)
 	@cd $(TEST_DIR) && for test in $(notdir $(TESTS)); do \
 		$(RUNNER) ./$$test || exit 1; echo "passed: $$test"; \
 	done
+
+# Builds the tests again in their own folder. The libraries come first, without these flags.
+sanitize: $(RAYLIB_LIB) $(SODIUM_LIB)
+ifneq ($(TARGET),linux)
+	$(error make sanitize works only on Linux)
+endif
+	$(MAKE) test TEST_DIR=$(BUILD_DIR)/sanitized CFLAGS="$(CFLAGS) $(SANITIZE_FLAGS)"
+
+# The settings are in .clang-tidy and .clang-format. The libraries are needed for their headers.
+lint: $(RAYLIB_LIB) $(SODIUM_LIB)
+	clang-format --dry-run --Werror $(ALL_FILES)
+	clang-tidy --quiet $(SRC) $(wildcard tests/*.c) -- $(filter-out clang,$(CC)) $(CFLAGS)
+
+format:
+	clang-format -i $(ALL_FILES)
 
 clean:
 	rm -rf build

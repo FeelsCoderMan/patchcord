@@ -74,7 +74,7 @@ static bool read_user_dirs(Path *out, const char *home)
         const char *value = download_value(line);
         found = value != NULL && replace_home_prefix(out, value, home);
     }
-    fclose(file);
+    (void)fclose(file); // Nothing was written, so nothing can be lost.
     return found;
 }
 

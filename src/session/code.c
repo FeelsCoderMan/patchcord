@@ -56,7 +56,7 @@ bool code_create(Code *out, const CodeRules *rules, int64_t now_ms)
         .tries_left = rules->max_attempts,
     };
     // The number is so large that every code is equally likely for all practical purposes.
-    snprintf(out->digits, sizeof out->digits, "%06u", (unsigned)(number % CODE_COUNT));
+    (void)snprintf(out->digits, sizeof out->digits, "%06u", (unsigned)(number % CODE_COUNT));
     return true;
 }
 

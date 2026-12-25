@@ -1,0 +1,36 @@
+# `make lint` runs these checks. Every finding is an error.
+# Switched off, because they only add noise here:
+#   easily-swappable-parameters   complains about most functions with two parameters
+#   mt-unsafe                     complains about every getenv and exit
+#   DeprecatedOrUnsafeBuffer...   wants memcpy_s, which Linux does not have
+#   include-cleaner               wants an include for every name, even through our own headers
+#   avoid-pragma-once             we use #pragma once
+Checks: >
+  -*,
+  bugprone-*, -bugprone-easily-swappable-parameters,
+  cert-*,
+  clang-analyzer-*, -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  concurrency-*, -concurrency-mt-unsafe,
+  misc-*, -misc-include-cleaner,
+  performance-*,
+  portability-*, -portability-avoid-pragma-once,
+  readability-avoid-const-params-in-decls,
+  readability-avoid-nested-conditional-operator,
+  readability-braces-around-statements,
+  readability-const-return-type,
+  readability-duplicate-include,
+  readability-else-after-return,
+  readability-function-cognitive-complexity,
+  readability-inconsistent-declaration-parameter-name,
+  readability-magic-numbers,
+  readability-misleading-indentation,
+  readability-misplaced-array-index,
+  readability-non-const-parameter,
+  readability-redundant-*
+WarningsAsErrors: '*'
+HeaderFilterRegex: '(src|tests)/.*'
+CheckOptions:
+  readability-function-cognitive-complexity.IgnoreMacros: true
+  readability-magic-numbers.IgnorePowersOf2IntegerValues: true
+  # Decimal digits, one byte, and thousands for units of time.
+  readability-magic-numbers.IgnoredIntegerValues: '1;2;3;4;10;255;1000;1000000'
