@@ -19,8 +19,14 @@ typedef enum {
     MESSAGE_FILE_SAVED,  // The last file arrived. Tells how many failed.
     MESSAGE_FILE_FAILED, // Files cannot be saved there.
     // From the device that shares its screen.
+    MESSAGE_STREAM_ASK, // A code is shown.
+    MESSAGE_STREAM_APPROVED,
+    MESSAGE_STREAM_REFUSED, // The code was wrong, or it no longer works.
+    MESSAGE_STREAM_CANCEL,
     MESSAGE_VIDEO_START, // The size of the next frame, and whether it is a key frame.
     MESSAGE_VIDEO_DATA,
     // From the device with the viewer.
+    MESSAGE_STREAM_TRY, // The code that its user typed.
+    MESSAGE_STREAM_REJECT,
     MESSAGE_VIDEO_SEEN, // It is done with a frame. Tells whether it needs a key frame.
 } MessageKind;
