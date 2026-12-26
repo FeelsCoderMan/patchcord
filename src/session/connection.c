@@ -12,8 +12,9 @@ typedef enum {
     GOODBYE,
 } OwnKind;
 
-// The most messages to throw away in one update, so that no device can keep us busy.
-#define THROW_AWAY_MAX 64
+// The most messages that the layers above do not see, before other work gets its turn. Without a
+// limit, a device could keep us busy forever.
+#define UNSEEN_MAX 64
 
 #define NONCE_SIZE crypto_aead_chacha20poly1305_ietf_NPUBBYTES
 
@@ -152,7 +153,7 @@ static NetResult receive_encrypted(Connection *connection, ChannelMessage *out)
 
 NetResult connection_receive(Connection *connection, ChannelMessage *out, int64_t now_ms)
 {
-    while (connection->state == CONNECTION_OPEN) {
+    for (int i = 0; i < UNSEEN_MAX && connection->state == CONNECTION_OPEN; i++) {
         show_alive(connection, now_ms);
         NetResult result = receive_encrypted(connection, out);
         if (result == NET_AGAIN) {
@@ -170,7 +171,7 @@ NetResult connection_receive(Connection *connection, ChannelMessage *out, int64_
             connection->state = CONNECTION_ENDED;
         }
     }
-    return NET_CLOSED;
+    return connection->state == CONNECTION_OPEN ? NET_AGAIN : NET_CLOSED;
 }
 
 // Sends the rest and the goodbye. It is over when the other device closes the link or also
@@ -185,7 +186,7 @@ static void update_ending(Connection *connection, int64_t now_ms)
     bool all_sent = connection->goodbye_sent && connection->channel.outgoing_size == 0;
 
     ChannelMessage message;
-    for (int i = 0; i < THROW_AWAY_MAX; i++) {
+    for (int i = 0; i < UNSEEN_MAX; i++) {
         NetResult result = receive_encrypted(connection, &message);
         if (result == NET_AGAIN) {
             break;

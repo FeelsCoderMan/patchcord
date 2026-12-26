@@ -58,8 +58,8 @@ void connection_close(Connection *connection);
 // the state, because the reason may still wait to be received.
 NetResult connection_send(Connection *connection, const ChannelMessage *message);
 
-// Takes the next message. NET_AGAIN means it has not fully arrived. After any other failure the
-// state tells what happened, and nothing more is received.
+// Takes the next message. NET_AGAIN means it has not fully arrived, or that it is time for other
+// work first. After any other failure the state tells what happened, and nothing more is received.
 NetResult connection_receive(Connection *connection, ChannelMessage *out, int64_t now_ms);
 
 // Sends what is in line, shows that this device is still there, and notices a silent one.

@@ -276,6 +276,30 @@ static void test_silence(void)
     connection_close(&b);
 }
 
+// The other device sends signs of life without a pause. They must not keep this one from the rest
+// of its work.
+static void test_flood(void)
+{
+    static const int flood = 1000;
+    ChannelMessage message;
+    TcpPair pair = tcp_pair();
+    Connection a = open_connection(pair.a, CPACE_REQUESTER, 1);
+    Connection b = open_connection(pair.b, CPACE_RESPONDER, 1);
+    for (int i = 0; i < flood; i++) {
+        a.next_alive_ms = 0;
+        connection_update(&a, 0);
+    }
+    wait_ready(b.channel.socket, false);
+    CHECK(connection_receive(&b, &message, 0) == NET_AGAIN);
+    CHECK(b.receiving.count > 0 && b.receiving.count < (uint64_t)flood);
+
+    // The rest is not lost.
+    CHECK(connection_send(&a, &HELLO) == NET_OK);
+    CHECK(receive(&b, &message) == NET_OK && message.kind == HELLO.kind);
+    connection_close(&a);
+    connection_close(&b);
+}
+
 static void test_wrong_key(void)
 {
     TcpPair pair = tcp_pair();
@@ -303,6 +327,7 @@ int main(void)
     test_end();
     test_end_together();
     test_silence();
+    test_flood();
     net_stop();
     return 0;
 }
