@@ -28,6 +28,15 @@ bool path_from_uri(Path *out, const char *uri);
 // The user's Downloads folder, without a slash at the end. False if no such folder exists.
 bool path_downloads(Path *out);
 
+// The folder for the settings of Patchcord. It may not exist yet. False if there is no place for
+// it.
+bool path_settings_folder(Path *out);
+
+bool path_folder_exists(const char *path);
+
+// Makes a folder inside of one that exists. Also true if it is already there.
+bool path_make_folder(const char *path);
+
 // Like fopen, but also opens names such as "résumé.txt" on Windows.
 FILE *path_open(const char *path, const char *mode);
 
@@ -42,6 +51,9 @@ const char *path_file_name(const char *path);
 
 // Renames a file inside its folder. Never replaces another file.
 PathResult path_rename_new(const char *from, const char *to);
+
+// Renames a file inside its folder. Replaces another file.
+bool path_replace(const char *from, const char *to);
 
 // Deletes a file. False if that is not possible.
 bool path_remove(const char *path);

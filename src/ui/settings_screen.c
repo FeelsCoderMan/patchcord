@@ -13,10 +13,22 @@
 #define FIELD_HEIGHT  44
 #define FIELD_PADDING 14
 
-void settings_screen_open(SettingsScreen *screen)
+void settings_screen_open(SettingsScreen *screen, const Settings *settings)
 {
-    if (!path_downloads(&screen->folder)) {
-        screen->folder.text[0] = '\0';
+    screen->folder = settings_save_folder(settings);
+    screen->folder_state = save_folder_check(screen->folder.text);
+}
+
+static const char *folder_words(const SettingsScreen *screen)
+{
+    switch (screen->folder_state) {
+    case SAVE_FOLDER_MISSING:
+        return screen->folder.text[0] == '\0' ? "Your Downloads folder is missing"
+                                              : "This folder no longer exists";
+    case SAVE_FOLDER_REFUSED:
+        return "Patchcord cannot save files here";
+    default:
+        return "New files from other devices are saved here";
     }
 }
 
@@ -42,14 +54,8 @@ void settings_screen_draw(const SettingsScreen *screen)
     int y = BOX_TOP + BOX_PADDING;
     text_draw_bold("Folder for received files", x, y, TEXT_SIZE, COLOR_TEXT);
     Rectangle field = {(float)x, BOX_TOP + FIELD_TOP, page.width - 2 * BOX_PADDING, FIELD_HEIGHT};
-    if (screen->folder.text[0] == '\0') {
-        text_draw("Your Downloads folder is missing, so files cannot be saved", x, y + LINE_STEP,
-                  TEXT_SIZE, COLOR_ERROR);
-        box_outline(field, BOX_RADIUS, 2, COLOR_ERROR);
-        return;
-    }
-    text_draw("New files from other devices are saved here", x, y + LINE_STEP, TEXT_SIZE,
-              COLOR_QUIET);
-    box_outline(field, BOX_RADIUS, 1, COLOR_BORDER);
+    bool ok = screen->folder_state == SAVE_FOLDER_OK;
+    text_draw(folder_words(screen), x, y + LINE_STEP, TEXT_SIZE, ok ? COLOR_QUIET : COLOR_ERROR);
+    box_outline(field, BOX_RADIUS, ok ? 1 : 2, ok ? COLOR_BORDER : COLOR_ERROR);
     draw_path(screen->folder.text, field);
 }

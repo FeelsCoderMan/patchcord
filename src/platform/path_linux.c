@@ -15,20 +15,27 @@ static bool starts_with(const char *text, const char *prefix)
     return strncmp(text, prefix, strlen(prefix)) == 0;
 }
 
-static bool folder_exists(const Path *path)
+bool path_folder_exists(const char *path)
 {
     struct stat info;
-    return stat(path->text, &info) == 0 && S_ISDIR(info.st_mode);
+    return stat(path, &info) == 0 && S_ISDIR(info.st_mode);
+}
+
+// Joins the folder where programs keep their settings and a name.
+static bool join_config(Path *out, const char *home, const char *name)
+{
+    const char *config = getenv("XDG_CONFIG_HOME");
+    Path folder;
+    return config != NULL && config[0] == '/'
+               ? path_join(out, config, name)
+               : path_join(&folder, home, ".config") && path_join(out, folder.text, name);
 }
 
 // Opens user-dirs.dirs, the settings file where the desktop lists the user's folders.
 static FILE *open_user_dirs(const char *home)
 {
     Path path;
-    const char *config = getenv("XDG_CONFIG_HOME");
-    bool ok = config != NULL && config[0] == '/' ? path_join(&path, config, "user-dirs.dirs")
-                                                 : path_join(&path, home, ".config/user-dirs.dirs");
-    return ok ? fopen(path.text, "r") : NULL;
+    return join_config(&path, home, "user-dirs.dirs") ? fopen(path.text, "r") : NULL;
 }
 
 // Returns the text between the quotes: XDG_DOWNLOAD_DIR="$HOME/Files" gives $HOME/Files.
@@ -74,16 +81,34 @@ static bool read_user_dirs(Path *out, const char *home)
     return found;
 }
 
-bool path_downloads(Path *out)
+// The user's home folder. NULL if it is not known.
+static const char *find_home(void)
 {
     const char *home = getenv("HOME");
-    if (home == NULL || home[0] != '/') {
+    return home != NULL && home[0] == '/' ? home : NULL;
+}
+
+bool path_downloads(Path *out)
+{
+    const char *home = find_home();
+    if (home == NULL) {
         return false;
     }
-    if (read_user_dirs(out, home) && folder_exists(out)) {
+    if (read_user_dirs(out, home) && path_folder_exists(out->text)) {
         return true;
     }
-    return path_join(out, home, "Downloads") && folder_exists(out);
+    return path_join(out, home, "Downloads") && path_folder_exists(out->text);
+}
+
+bool path_settings_folder(Path *out)
+{
+    const char *home = find_home();
+    return home != NULL && join_config(out, home, "patchcord");
+}
+
+bool path_make_folder(const char *path)
+{
+    return mkdir(path, S_IRWXU) == 0 || path_folder_exists(path);
 }
 
 FILE *path_open(const char *path, const char *mode)
@@ -125,6 +150,11 @@ PathResult path_rename_new(const char *from, const char *to)
         return PATH_ERROR;
     }
     return PATH_OK;
+}
+
+bool path_replace(const char *from, const char *to)
+{
+    return rename(from, to) == 0;
 }
 
 bool path_remove(const char *path)

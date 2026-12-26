@@ -64,13 +64,38 @@ static bool folder_exists(const wchar_t *path)
     return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
 }
 
-bool path_downloads(Path *out)
+// Gets one of the folders that Windows has for each user.
+static bool known_folder(Path *out, const KNOWNFOLDERID *id)
 {
     PWSTR folder = NULL;
-    bool ok = SHGetKnownFolderPath(&FOLDERID_Downloads, 0, NULL, &folder) == S_OK &&
-              folder_exists(folder) && to_utf8(out, folder);
+    bool ok = SHGetKnownFolderPath(id, 0, NULL, &folder) == S_OK && folder_exists(folder) &&
+              to_utf8(out, folder);
     CoTaskMemFree(folder);
     return ok;
+}
+
+bool path_downloads(Path *out)
+{
+    return known_folder(out, &FOLDERID_Downloads);
+}
+
+bool path_settings_folder(Path *out)
+{
+    Path all;
+    return known_folder(&all, &FOLDERID_RoamingAppData) && path_join(out, all.text, "Patchcord");
+}
+
+bool path_folder_exists(const char *path)
+{
+    WideText wide_path;
+    return to_wide_path(&wide_path, path) && folder_exists(wide_path.text);
+}
+
+bool path_make_folder(const char *path)
+{
+    WideText wide_path;
+    return to_wide_path(&wide_path, path) &&
+           (CreateDirectoryW(wide_path.text, NULL) || folder_exists(wide_path.text));
 }
 
 FILE *path_open(const char *path, const char *mode)
@@ -137,6 +162,14 @@ PathResult path_rename_new(const char *from, const char *to)
     }
     DWORD error = GetLastError();
     return error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS ? PATH_EXISTS : PATH_ERROR;
+}
+
+bool path_replace(const char *from, const char *to)
+{
+    WideText wide_from;
+    WideText wide_to;
+    return to_wide_path(&wide_from, from) && to_wide_path(&wide_to, to) &&
+           MoveFileExW(wide_from.text, wide_to.text, MOVEFILE_REPLACE_EXISTING);
 }
 
 bool path_remove(const char *path)

@@ -31,7 +31,17 @@ typedef struct {
     FileScreen file_screen;
     StreamScreen stream_screen;
     SettingsScreen settings_screen;
+    Settings settings;
 } App;
+
+static void load_settings(App *app)
+{
+    Path folder;
+    if (path_settings_folder(&folder)) {
+        settings_load(&app->settings, folder.text);
+    }
+    app->file_screen.folder = settings_save_folder(&app->settings);
+}
 
 // Starts to look for devices and to accept requests. False if a port is taken.
 static bool start(App *app)
@@ -114,7 +124,7 @@ static bool change_page(App *app)
     }
     app->page = page;
     if (page == PAGE_SETTINGS) {
-        settings_screen_open(&app->settings_screen);
+        settings_screen_open(&app->settings_screen, &app->settings);
     }
     return true;
 }
@@ -247,9 +257,7 @@ int main(void)
     SetWindowMinSize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
     text_load();
     static App app;
-    if (!path_downloads(&app.file_screen.folder)) {
-        app.file_screen.folder.text[0] = '\0'; // Saving fails, but sending works.
-    }
+    load_settings(&app);
     bool network = net_start();
     bool started = network && start(&app);
 
