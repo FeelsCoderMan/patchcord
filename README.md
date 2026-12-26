@@ -5,30 +5,54 @@ simple UI, to send files and share your screen without using the internet.
 
 **AI disclosure:** AI is used in the development of this project.
 
-## Requirements
+## Install
 
-**Fedora 44:** clang 22, lld 22, GNU Make 4.4, NASM, Perl, `systemd-devel` and `pipewire-devel`.
+Download Patchcord from the [releases](https://github.com/FeelsCoderMan/patchcord/releases).
+Both devices should have the same version.
+
+**Fedora 44 or newer:** extract the `linux.tar.gz` file and start `patchcord`. Other systems with
+glibc 2.43, systemd and PipeWire may work too, but are not tested.
+
+**Windows:** extract the `windows.zip` file and open `patchcord.exe`. The app is not signed, so
+Windows may warn about it. Click More info, then Run anyway.
+
+## Firewall
+
+Both devices must allow UDP and TCP port 47800 on the local network.
+
+- **Windows** asks when you open Patchcord for the first time. Allow private networks, and make
+  sure that Windows treats your network as private: Settings, Network & internet, your network
+- **Fedora Workstation** already allows the port. If your firewall blocks it, run
+  `sudo firewall-cmd --permanent --add-port=47800/udp --add-port=47800/tcp`, then
+  `sudo firewall-cmd --reload`
+- **A VPN** can block the local network. Kaspersky VPN on Windows did: other devices did not list
+  that device, and it could not connect to them. Turn the VPN off, or connect from the other device
+  by typing the IP address of this one
+- **Guest Wi-Fi** that isolates devices cannot work
+
+## Build it yourself
+
+**Fedora 44:**
+
+```sh
+sudo dnf install clang lld make nasm perl systemd-devel pipewire-devel wayland-devel \
+    libxkbcommon-devel libX11-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel
+```
+
 `make lint` and `make format` also need `clang-tools-extra`.
 
 **Windows:** [MSYS2](https://www.msys2.org/). In its CLANG64 terminal, run
 `pacman -S make perl diffutils mingw-w64-clang-x86_64-clang mingw-w64-clang-x86_64-nasm`
 
-## Quick Start
+Then run `make run`.
 
-```sh
-make build
-make run
-```
+## Use it
 
 Open Patchcord on both devices, and each one lists the other. Devices that do not have it
 open are never shown. Select one with the mouse or the arrow keys, then click Connect or
 press Enter. Your device shows a code. Type it on the other device to connect them. If a
-device is missing, type its IP address and press Enter to connect. The firewall of both devices
-must allow UDP and TCP port 47800, and guest Wi-Fi that isolates devices cannot work.
-
-Some VPNs block everything that a device sends first on the local network. Its Patchcord then
-cannot connect, and others do not list it. Type its IP address on the other device instead, or
-allow the local network in the settings of the VPN. Once connected, both can send files.
+device is missing, type its IP address and press Enter to connect. If that fails too, see
+[Firewall](#firewall).
 
 To send files, drop them on the window of a connected device and click Send. Type the new
 code on the other device. The files arrive in its Downloads folder and never replace others.
@@ -50,6 +74,7 @@ The commands are the same on both systems.
 | `make build`                | Builds for the system you are on                           |
 | `make run`                  | Builds if needed, then starts the app                      |
 | `make test`                 | Builds and runs the tests                                  |
+| `make package`              | Collects the app and the licenses to share it              |
 | `make lint`                 | Checks the code for bugs, risky code and formatting        |
 | `make format`               | Formats the code                                           |
 | `make sanitize`             | Runs the tests and finds memory errors (Linux only)        |

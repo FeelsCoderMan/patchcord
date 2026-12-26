@@ -67,6 +67,8 @@ ALL_FILES := $(HEADERS) $(wildcard $(UI_DIRS:=/*.c) $(CORE_DIRS:=/*.c) tests/*.c
 # Every tests/test_*.c is a program of its own.
 TEST_DIR := $(BUILD_DIR)/tests
 
+PACKAGE_DIR := $(BUILD_DIR)/package/patchcord
+
 # Every source file is compiled once, for the app and all tests.
 OBJ_DIR  := $(BUILD_DIR)/obj
 OBJ      := $(SRC:src/%.c=$(OBJ_DIR)/%.o)
@@ -115,7 +117,7 @@ TESTS := $(patsubst tests/%.c,$(TEST_DIR)/%$(EXE),$(wildcard tests/test_*.c))
 # Finds memory errors and undefined behaviour while the tests run.
 SANITIZE_FLAGS := -fsanitize=address,undefined -fno-sanitize-recover=all
 
-.PHONY: build run test sanitize lint format clean clean-all
+.PHONY: build run test package sanitize lint format clean clean-all
 
 build: $(APP)
 
@@ -127,6 +129,16 @@ test: $(TESTS)
 	@cd $(TEST_DIR) && for test in $(notdir $(TESTS)); do \
 		$(RUNNER) ./$$test || exit 1; echo "passed: $$test"; \
 	done
+
+# The folder that people download: the app and the licenses of everything in it.
+package: build
+	rm -rf $(PACKAGE_DIR)
+	mkdir -p $(PACKAGE_DIR)/licenses
+	cp $(APP) README.md LICENSE $(PACKAGE_DIR)/
+	cp assets/NotoSans-OFL.txt $(PACKAGE_DIR)/licenses/
+	cp $(RAYLIB_DIR)/LICENSE $(PACKAGE_DIR)/licenses/raylib.txt
+	cp $(SODIUM_DIR)/source/LICENSE $(PACKAGE_DIR)/licenses/libsodium.txt
+	cat $(VPX_DIR)/LICENSE $(VPX_DIR)/PATENTS > $(PACKAGE_DIR)/licenses/libvpx.txt
 
 # Builds the tests again in their own folder. The libraries come first, without these flags.
 sanitize: $(LIBS)
@@ -146,7 +158,7 @@ format:
 
 # Keeps the libraries, because they take minutes on Windows and do not change.
 clean:
-	rm -rf $(APP) $(OBJ_DIR) $(TEST_DIR) $(BUILD_DIR)/sanitized
+	rm -rf $(APP) $(OBJ_DIR) $(TEST_DIR) $(BUILD_DIR)/sanitized $(BUILD_DIR)/package
 
 clean-all:
 	rm -rf build
