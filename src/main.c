@@ -140,6 +140,9 @@ static DeviceList connected_devices(const App *app)
 static void update_connected(App *app)
 {
     bool viewing = is_viewing(app);
+    if (IsFileDropped()) {
+        app->page = PAGE_FILES; // It takes them, after the viewer if that is open.
+    }
     if (!viewing && !is_choosing_monitor(app) && change_page(app)) {
         return; // The click was only for the column.
     }

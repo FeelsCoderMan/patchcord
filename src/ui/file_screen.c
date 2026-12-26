@@ -331,6 +331,9 @@ void file_screen_update(FileScreen *screen, const ConnectorStatus *status, Conne
 void file_screen_clear(FileScreen *screen)
 {
     close_dialog(screen);
+    if (IsFileDropped()) {
+        UnloadDroppedFiles(LoadDroppedFiles()); // Not for the next device.
+    }
     file_batch_clear(&screen->chosen);
     file_batch_clear(&screen->offered);
     *screen = (FileScreen){0};

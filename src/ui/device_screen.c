@@ -72,6 +72,16 @@ static size_t device_under_mouse(const DeviceScreen *screen, const DeviceList *d
     return devices->count;
 }
 
+static void scroll_to_selected(DeviceScreen *screen, const DeviceList *devices)
+{
+    size_t selected = device_list_selected(devices);
+    if (selected < screen->first_row) {
+        screen->first_row = selected;
+    } else if (selected < devices->count && selected >= screen->first_row + rows_that_fit()) {
+        screen->first_row = selected + 1 - rows_that_fit();
+    }
+}
+
 // Selects a device with the mouse or the arrow keys, and scrolls to it.
 static void update_selection(DeviceScreen *screen, DeviceList *devices)
 {
@@ -86,12 +96,7 @@ static void update_selection(DeviceScreen *screen, DeviceList *devices)
     } else {
         device_list_select_previous(devices);
     }
-    size_t selected = device_list_selected(devices);
-    if (selected < screen->first_row) {
-        screen->first_row = selected;
-    } else if (selected < devices->count && selected >= screen->first_row + rows_that_fit()) {
-        screen->first_row = selected + 1 - rows_that_fit();
-    }
+    scroll_to_selected(screen, devices);
 }
 
 // Scrolls with the mouse wheel, and never past the last device.
@@ -197,6 +202,7 @@ bool device_screen_update(DeviceScreen *screen, DeviceList *devices, Device *out
 bool device_screen_update_connected(DeviceScreen *screen, const DeviceList *devices)
 {
     update_scroll(screen, devices);
+    scroll_to_selected(screen, devices); // The connected one always stays in view.
     Button button = disconnect_button(devices);
     return button_clicked(&button);
 }
