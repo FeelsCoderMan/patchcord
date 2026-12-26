@@ -12,6 +12,7 @@
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi.h>
+#include <pthread.h>
 #include <roapi.h>
 #include <stdlib.h>
 #include <windows.graphics.capture.h>
@@ -38,7 +39,6 @@ HRESULT WINAPI CreateDirect3D11DeviceFromDXGIDevice(IDXGIDevice *device, IInspec
 
 struct ScreenCapture {
     HMONITOR monitor;
-    bool started_runtime;
     ID3D11Device *device;
     ID3D11DeviceContext *context;
     IDirect3DDevice *runtime_device; // The same device, for the capture functions.
@@ -49,6 +49,21 @@ struct ScreenCapture {
     ID3D11Texture2D *copy; // The processor can read it. NULL until the first picture.
     bool mapped;
 };
+
+static void keep_runtime(void)
+{
+    CO_MTA_USAGE_COOKIE cookie;
+    CoIncrementMTAUsage(&cookie);
+}
+
+// Starts the runtime of Windows for all threads, until Patchcord closes. If it ended with each
+// stream, Windows would unload the capture functions while its own threads may still run them, and
+// Patchcord would crash.
+static void start_runtime(void)
+{
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    pthread_once(&once, keep_runtime);
+}
 
 static void release(void *object)
 {
@@ -68,7 +83,7 @@ static bool find_class(const wchar_t *name, REFIID id, void **out)
 
 bool screen_capture_is_possible(void)
 {
-    HRESULT started = RoInitialize(RO_INIT_SINGLETHREADED);
+    start_runtime();
     IGraphicsCaptureSessionStatics *sessions = NULL;
     IGraphicsCaptureItemInterop *items = NULL;
     IDirect3D11CaptureFramePoolStatics2 *pools = NULL;
@@ -84,9 +99,6 @@ bool screen_capture_is_possible(void)
     release(sessions);
     release(items);
     release(pools);
-    if (SUCCEEDED(started)) {
-        RoUninitialize();
-    }
     return possible;
 }
 
@@ -149,7 +161,7 @@ ScreenCapture *screen_capture_open(ScreenSource *source)
         return NULL;
     }
     capture->monitor = monitor;
-    capture->started_runtime = SUCCEEDED(RoInitialize(RO_INIT_MULTITHREADED));
+    start_runtime();
     if (!create_device(capture) || !create_item(capture) || !start_session(capture)) {
         screen_capture_close(capture);
         return NULL;
@@ -306,8 +318,5 @@ void screen_capture_close(ScreenCapture *capture)
     release(capture->runtime_device);
     release(capture->context);
     release(capture->device);
-    if (capture->started_runtime) {
-        RoUninitialize();
-    }
     free(capture);
 }
