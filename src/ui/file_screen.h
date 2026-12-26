@@ -27,9 +27,10 @@ typedef struct {
     char digits[CODE_LENGTH + 1]; // The code that the user is typing.
 } FileScreen;
 
-// Handles dropped files, the mouse and the keyboard. Received files go to the folder.
+// Handles dropped files, the mouse and the keyboard. Received files go to the folder, and
+// a request can change it.
 void file_screen_update(FileScreen *screen, const ConnectorStatus *status, ConnectorThread *thread,
-                        const FolderChoice *folder);
+                        FolderChoice *folder);
 
 // Draws the screen between BeginDrawing and EndDrawing.
 void file_screen_draw(const FileScreen *screen, const ConnectorStatus *status,
