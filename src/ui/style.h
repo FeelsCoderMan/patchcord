@@ -11,7 +11,8 @@
 
 #define COLOR_BACKGROUND   (Color){38, 48, 74, 255}
 #define COLOR_BOX          (Color){29, 37, 57, 255}
-#define COLOR_FILL         (Color){51, 64, 95, 255} // Fields, bars and disabled buttons.
+#define COLOR_FILL         (Color){51, 64, 95, 255}  // Fields, bars and disabled buttons.
+#define COLOR_SELECTED     (Color){74, 90, 135, 255} // The current choice in a list.
 #define COLOR_BORDER       (Color){117, 131, 171, 255}
 #define COLOR_TEXT         (Color){241, 244, 251, 255}
 #define COLOR_QUIET        (Color){170, 182, 211, 255}

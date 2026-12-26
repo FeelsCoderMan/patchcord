@@ -229,6 +229,11 @@ void connector_end_receiving(Connector *connector)
     keep_alive_end(&connector->connection);
 }
 
+void connector_set_quality(Connector *connector, StreamQuality quality)
+{
+    connector->quality = quality;
+}
+
 void connector_share(Connector *connector, ScreenSource *screen)
 {
     if (connector->status.state == CONNECTOR_CONNECTED &&
@@ -350,6 +355,7 @@ static void update_streams(Connector *connector)
     StreamRequest *sending = &connector->streams.sending;
     StreamRequest *receiving = &connector->streams.receiving;
     if (sending->state == STREAM_REQUEST_APPROVED) {
+        connector->source.quality = connector->quality;
         if (!stream_source_update(&connector->source, &sending->sender, clock_now_ms())) {
             stream_request_end(sending);
         }
@@ -470,6 +476,7 @@ void connector_open(Connector *out, NetSocket listener, const Device *self, cons
     out->listener = listener;
     out->self = *self;
     out->rules = *rules;
+    out->quality = STREAM_QUALITY_DEFAULT;
 }
 
 void connector_close(Connector *connector)

@@ -228,6 +228,19 @@ static bool change_size(ScreenCapture *capture, SizeInt32 size)
                                                           BUFFERS, size));
 }
 
+// Lets the processor read the copy, until unmap.
+static bool map_copy(ScreenCapture *capture, Pixels *out)
+{
+    D3D11_MAPPED_SUBRESOURCE memory;
+    if (FAILED(ID3D11DeviceContext_Map(capture->context, (ID3D11Resource *)capture->copy, 0,
+                                       D3D11_MAP_READ, 0, &memory))) {
+        return false;
+    }
+    capture->mapped = true;
+    *out = (Pixels){memory.pData, capture->size.Width, capture->size.Height, (int)memory.RowPitch};
+    return true;
+}
+
 static ScreenCaptureResult read_frame(ScreenCapture *capture, IDirect3D11CaptureFrame *frame,
                                       Pixels *out)
 {
@@ -243,14 +256,7 @@ static ScreenCaptureResult read_frame(ScreenCapture *capture, IDirect3D11Capture
     ID3D11Texture2D *texture = find_texture(frame);
     bool copied = texture != NULL && copy_texture(capture, texture);
     release(texture);
-    D3D11_MAPPED_SUBRESOURCE memory;
-    if (!copied || FAILED(ID3D11DeviceContext_Map(capture->context, (ID3D11Resource *)capture->copy,
-                                                  0, D3D11_MAP_READ, 0, &memory))) {
-        return SCREEN_CAPTURE_FAILED;
-    }
-    capture->mapped = true;
-    *out = (Pixels){memory.pData, size.Width, size.Height, (int)memory.RowPitch};
-    return SCREEN_CAPTURE_NEW;
+    return copied && map_copy(capture, out) ? SCREEN_CAPTURE_NEW : SCREEN_CAPTURE_FAILED;
 }
 
 ScreenCaptureResult screen_capture_update(ScreenCapture *capture, Pixels *out)
@@ -266,6 +272,12 @@ ScreenCaptureResult screen_capture_update(ScreenCapture *capture, Pixels *out)
     ScreenCaptureResult result = read_frame(capture, frame, out);
     release(frame);
     return result;
+}
+
+bool screen_capture_last(ScreenCapture *capture, Pixels *out)
+{
+    unmap(capture);
+    return capture->copy != NULL && map_copy(capture, out);
 }
 
 // Ends an object of Windows at once, even if Windows itself still holds it.

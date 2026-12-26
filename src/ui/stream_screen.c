@@ -17,6 +17,8 @@
 #define CONTENT_TOP     78
 #define CODE_BUTTON_TOP (CONTENT_TOP + CODE_BOX_HEIGHT + 30)
 #define BUTTONS_MAX     3
+// The place of the menu in the row of buttons.
+#define MENU            (-1)
 #define VIEWER_MARGIN   20
 #define NOTE_PADDING    18
 // How long the buttons of the viewer stay after the mouse moved.
@@ -67,6 +69,7 @@ typedef struct {
     const char *no_name;  // Instead of a name that is too long.
     const char *detail;
     const Code *code; // How long the code still works. NULL if nobody must type one.
+    bool has_quality; // The menu for the quality is to the left of the buttons.
     struct {
         const char *text;
         ButtonLook look;
@@ -86,6 +89,7 @@ static Content content_for(const StreamScreen *screen, const ConnectorStatus *st
                          "The other device",
                          checking ? "Checking the code" : detail,
                          checking ? NULL : &viewing->code,
+                         false,
                          {{"View", BUTTON_MAIN, ACTION_TRY_CODE},
                           {"Reject", BUTTON_PLAIN, ACTION_STOP_VIEWING}}};
     }
@@ -94,6 +98,7 @@ static Content content_for(const StreamScreen *screen, const ConnectorStatus *st
                          "The other device",
                          "You can share yours when it stops",
                          NULL,
+                         false,
                          {{"Share screen", BUTTON_PLAIN, ACTION_SHARE},
                           {"Stop", BUTTON_PLAIN, ACTION_STOP_VIEWING},
                           {"Open viewer", BUTTON_SCREEN, ACTION_OPEN_VIEWER}}};
@@ -103,13 +108,15 @@ static Content content_for(const StreamScreen *screen, const ConnectorStatus *st
                          "the other device",
                          "It can then watch your screen.",
                          &sharing->code,
+                         false,
                          {{"Cancel", BUTTON_PLAIN, ACTION_STOP_SHARING}}};
     }
     if (sharing->state == STREAM_REQUEST_APPROVED) {
         return (Content){"%s is watching your screen",
                          "The other device",
-                         "Both of you can stop it at any time",
+                         "You can change the quality at any time",
                          NULL,
+                         true,
                          {{"Stop sharing", BUTTON_SCREEN, ACTION_STOP_SHARING}}};
     }
     if (screen->screen != NULL) {
@@ -117,12 +124,14 @@ static Content content_for(const StreamScreen *screen, const ConnectorStatus *st
                          "",
                          "Your desktop asks you in a dialog",
                          NULL,
+                         false,
                          {{"Cancel", BUTTON_PLAIN, ACTION_STOP_SHARING}}};
     }
     return (Content){"Share your screen",
                      "",
                      "The other device can watch it, not control it",
                      NULL,
+                     true,
                      {{"Share screen", BUTTON_MAIN, ACTION_SHARE}}};
 }
 
@@ -144,21 +153,30 @@ static int content_top(const Content *content)
     return (int)(box.y + (box.height - (float)(button_top(content) + BUTTON_HEIGHT)) / 2);
 }
 
-// Makes one of the buttons. All of them together are in the middle.
-static Button content_button(const Content *content, int place)
+static int row_y(const Content *content)
 {
-    int y = content_top(content) + button_top(content);
+    return content_top(content) + button_top(content);
+}
+
+// Where one of the buttons or the MENU starts. All of them together are in the middle.
+static int row_x(const Content *content, int place)
+{
     float left = 0;
-    float width = -GAP;
+    float width = content->has_quality ? QUALITY_MENU_WIDTH : -GAP;
     for (int i = 0; i < BUTTONS_MAX && content->buttons[i].text != NULL; i++) {
         if (i == place) {
             left = width + GAP;
         }
-        width += GAP + button_make(0, y, content->buttons[i].text).box.width;
+        width += GAP + button_make(0, 0, content->buttons[i].text).box.width;
     }
-    int x = page_center() + (int)(left - width / 2);
-    return button_with_look(button_make(x, y, content->buttons[place].text),
-                            content->buttons[place].look);
+    return page_center() + (int)(left - width / 2);
+}
+
+static Button content_button(const Content *content, int place)
+{
+    return button_with_look(
+        button_make(row_x(content, place), row_y(content), content->buttons[place].text),
+        content->buttons[place].look);
 }
 
 static bool is_enabled(const StreamScreen *screen, const ConnectorStatus *status, Action action)
@@ -242,7 +260,8 @@ static void update_screen_choice(StreamScreen *screen, const ConnectorStatus *st
     if (state == SCREEN_CHOSEN) {
         if (!screen->asked) {
             screen->notice = NULL;
-            screen->asked = connector_thread_share(thread, screen_source(screen->screen));
+            screen->asked = connector_thread_set_quality(thread, screen->quality.quality) &&
+                            connector_thread_share(thread, screen_source(screen->screen));
         }
         return;
     }
@@ -313,9 +332,30 @@ static Action find_action(const StreamScreen *screen, const ConnectorStatus *sta
     return ACTION_NONE;
 }
 
+// True if the mouse was only for the menu.
+static bool update_quality(StreamScreen *screen, const ConnectorStatus *status,
+                           ConnectorThread *thread)
+{
+    Content content = content_for(screen, status);
+    if (!content.has_quality) {
+        screen->quality.open = false;
+        return false;
+    }
+    StreamQuality old = screen->quality.quality;
+    bool used = quality_menu_update(&screen->quality, row_x(&content, MENU), row_y(&content));
+    if (screen->quality.quality != old && status->sharing.state == STREAM_REQUEST_APPROVED &&
+        !connector_thread_set_quality(thread, screen->quality.quality)) {
+        screen->quality.quality = old;
+    }
+    return used;
+}
+
 static void update_page(StreamScreen *screen, const ConnectorStatus *status,
                         ConnectorThread *thread)
 {
+    if (update_quality(screen, status, thread)) {
+        return;
+    }
     // Always there, so that a device that asks again and again cannot hold our user here.
     Button disconnect = header_disconnect_button();
     if (button_clicked(&disconnect)) {
@@ -426,6 +466,9 @@ void stream_screen_update(StreamScreen *screen, const ConnectorStatus *status,
     } else if (open) {
         update_page(screen, status, thread);
     }
+    if (!open || mode != STREAM_SCREEN_PAGE) {
+        screen->quality.open = false;
+    }
     if (stream_screen_mode(screen, status) != STREAM_SCREEN_VIEWER) {
         set_full_screen(screen, false); // Only the viewer covers the monitor.
     }
@@ -459,6 +502,9 @@ void stream_screen_draw(const StreamScreen *screen, const ConnectorStatus *statu
         Button button = content_button(&content, i);
         button_draw(&button, is_enabled(screen, status, content.buttons[i].action));
     }
+    if (content.has_quality) {
+        quality_menu_draw(&screen->quality, row_x(&content, MENU), row_y(&content));
+    }
 }
 
 void stream_screen_draw_viewer(const StreamScreen *screen, const ConnectorStatus *status)
@@ -489,5 +535,5 @@ void stream_screen_clear(StreamScreen *screen)
     set_full_screen(screen, false);
     viewer_clear(&screen->viewer);
     screen_close(screen->screen);
-    *screen = (StreamScreen){0};
+    *screen = (StreamScreen){.quality.quality = screen->quality.quality};
 }

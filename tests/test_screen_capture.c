@@ -49,6 +49,9 @@ static void test_capture(void)
         }
         printf("test_screen_capture: %d x %d, sum %ld\n", pixels.width, pixels.height, sum);
         CHECK(screen_capture_update(capture, &pixels) != SCREEN_CAPTURE_FAILED);
+        Pixels last = {0};
+        CHECK(screen_capture_last(capture, &last));
+        CHECK(last.width == pixels.width && last.height == pixels.height);
         screen_capture_close(capture);
     }
     screen_close(screen);

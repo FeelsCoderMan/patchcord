@@ -246,7 +246,7 @@ int main(void)
     SetExitKey(KEY_NULL); // Escape cancels a request instead of closing the app.
     SetWindowMinSize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
     text_load();
-    static App app;
+    static App app = {.stream_screen.quality.quality = STREAM_QUALITY_DEFAULT};
     Path settings_folder;
     if (!path_settings_folder(&settings_folder)) {
         settings_folder.text[0] = '\0'; // Then the user cannot change them.

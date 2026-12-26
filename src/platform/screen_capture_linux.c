@@ -277,6 +277,11 @@ ScreenCaptureResult screen_capture_update(ScreenCapture *capture, Pixels *out)
     return find_pixels(capture, out) ? SCREEN_CAPTURE_NEW : SCREEN_CAPTURE_FAILED;
 }
 
+bool screen_capture_last(ScreenCapture *capture, Pixels *out)
+{
+    return capture->newest != NULL && find_pixels(capture, out);
+}
+
 void screen_capture_close(ScreenCapture *capture)
 {
     if (capture == NULL) {

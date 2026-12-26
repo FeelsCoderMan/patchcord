@@ -56,6 +56,8 @@ static FileStatus next_files(ConnectorThread *thread, bool sending, FileRequestS
 // Shares a screen until some pictures arrived. Leaves the stream running.
 static void check_stream(ConnectorThread *from, ConnectorThread *to)
 {
+    VideoFormat format = stream_quality_format(STREAM_QUALITY_720P);
+    CHECK(connector_thread_set_quality(from, STREAM_QUALITY_720P));
     CHECK(connector_thread_share(from, &(ScreenSource){0}));
     StreamStatus sharing = {0};
     StreamStatus viewing = {0};
@@ -72,7 +74,7 @@ static void check_stream(ConnectorThread *from, ConnectorThread *to)
             typed = connector_thread_try_stream_code(to, sharing.code.digits);
         }
         if (connector_thread_next_picture(to, &picture)) {
-            CHECK(typed && picture.width == STREAM_WIDTH && picture.height == STREAM_HEIGHT);
+            CHECK(typed && picture.width == format.width && picture.height == format.height);
             video_picture_free(&picture);
             pictures++;
         }

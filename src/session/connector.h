@@ -90,7 +90,8 @@ typedef struct {
     int64_t next_progress_ms; // When to tell again how many bytes are done.
     NetAddress from;          // Where the last request came from.
     PausedDevice paused[CONNECTOR_PAUSED_MAX];
-    size_t next_paused; // The place that is used next, the oldest one.
+    size_t next_paused;    // The place that is used next, the oldest one.
+    StreamQuality quality; // Of our screen, also for the next streams.
     StreamSource source;
     StreamView view;
     Pairing pairing;
@@ -125,6 +126,9 @@ void connector_try_file_code(Connector *connector, const char *digits, const Fil
 // Cancels our request to send files, or rejects the one of the other device.
 void connector_end_sending(Connector *connector);
 void connector_end_receiving(Connector *connector);
+
+// Shares our screen in this quality from now on, also a stream that is already running.
+void connector_set_quality(Connector *connector, StreamQuality quality);
 
 // Asks to share our screen. Takes over the source, which stays empty. Does nothing while the other
 // device shares or asks to.

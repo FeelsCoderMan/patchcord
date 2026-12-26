@@ -163,7 +163,7 @@ static void test_reject_and_cancel(void)
 }
 
 // Waits for the next picture on the desktop, and tells how bright its first pixel row is.
-static long wait_picture(Pair *pair)
+static long wait_picture(Pair *pair, StreamQuality quality)
 {
     int64_t end = clock_now_ms() + 10000;
     pair->desktop.picture_arrived = false;
@@ -173,12 +173,24 @@ static long wait_picture(Pair *pair)
         connector_update(&pair->desktop, 1);
     }
     const VideoPicture *picture = &pair->desktop.picture;
-    CHECK(picture->width == STREAM_WIDTH && picture->height == STREAM_HEIGHT);
+    VideoFormat format = stream_quality_format(quality);
+    CHECK(picture->width == format.width && picture->height == format.height);
     long sum = 0;
     for (int x = 0; x < picture->width; x++) {
         sum += (long)picture->planes[0][x] * x;
     }
     return sum;
+}
+
+// Lets both sides work until the pictures have this height.
+static void skip_pictures(Pair *pair, int height)
+{
+    int64_t end = clock_now_ms() + 10000;
+    while (pair->desktop.picture.height != height) {
+        CHECK(clock_now_ms() < end);
+        connector_update(&pair->laptop, 1);
+        connector_update(&pair->desktop, 1);
+    }
 }
 
 static void test_stream(void)
@@ -194,11 +206,19 @@ static void test_stream(void)
     }
     CHECK(pair->desktop.status.viewing.code.digits[0] == '\0');
     connector_try_stream_code(&pair->desktop, pair->laptop.status.sharing.code.digits);
-    long first = wait_picture(pair);
+    long first = wait_picture(pair, STREAM_QUALITY_DEFAULT);
     CHECK(pair->desktop.status.viewing.state == STREAM_REQUEST_APPROVED);
     CHECK(pair->laptop.status.sharing.code.digits[0] == '\0');
-    wait_picture(pair);
-    CHECK(wait_picture(pair) != first); // It moves.
+    wait_picture(pair, STREAM_QUALITY_DEFAULT);
+    CHECK(wait_picture(pair, STREAM_QUALITY_DEFAULT) != first); // It moves.
+
+    // A new quality needs no new code. Pictures of the old one may still be on their way.
+    for (int i = 0; i < STREAM_QUALITY_COUNT; i++) {
+        connector_set_quality(&pair->laptop, (StreamQuality)i);
+        skip_pictures(pair, stream_quality_format((StreamQuality)i).height);
+        wait_picture(pair, (StreamQuality)i);
+        CHECK(pair->laptop.status.sharing.state == STREAM_REQUEST_APPROVED);
+    }
 
     connector_end_viewing(&pair->desktop);
     while (pair->laptop.status.sharing.state != STREAM_REQUEST_STOPPED) {

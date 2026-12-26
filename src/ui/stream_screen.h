@@ -2,12 +2,14 @@
 #pragma once
 
 #include "platform/screen.h"
+#include "quality_menu.h"
 #include "session/connector_thread.h"
 #include "viewer.h"
 
-// Start with everything set to 0.
+// Start with everything set to 0, except the quality.
 typedef struct {
     Viewer viewer;
+    QualityMenu quality;          // For our screen, until Patchcord closes.
     Screen *screen;               // The monitor that we share. NULL if we do not.
     int monitor;                  // The selected one, while our user chooses.
     bool asked;                   // The other device was asked to view it.
@@ -39,5 +41,5 @@ void stream_screen_update(StreamScreen *screen, const ConnectorStatus *status,
 void stream_screen_draw(const StreamScreen *screen, const ConnectorStatus *status, int64_t now_ms);
 void stream_screen_draw_viewer(const StreamScreen *screen, const ConnectorStatus *status);
 
-// Forgets everything, when the connection is over.
+// Forgets everything except the quality, when the connection is over.
 void stream_screen_clear(StreamScreen *screen);

@@ -2,26 +2,25 @@
 #pragma once
 
 #include "platform/screen_capture.h"
+#include "stream_quality.h"
 #include "video_transfer.h"
 
 #include <stdint.h>
-
-// A bigger monitor is made smaller.
-#define STREAM_WIDTH    1920
-#define STREAM_HEIGHT   1080
-#define STREAM_FPS      30
-#define STREAM_KILOBITS 8000
 
 // Makes and encodes the pictures that we share. Start with everything set to 0, and set the screen
 // to share before the first update. Without one, it makes a test picture.
 typedef struct {
     ScreenSource screen;
+    StreamQuality quality;  // It can change at any time.
     ScreenCapture *capture; // NULL until the first update.
     VideoEncoder *encoder;
     VideoPicture picture;
-    int64_t next_ms; // When it is time for the next picture.
-    int step;        // Only for the test picture.
-    int repeats;     // How often to still send the last picture, if the screen does not change.
+    StreamQuality made_with; // The quality of the encoder and the picture.
+    int64_t next_ms;         // When it is time for the next picture.
+    int step;                // Only for the test picture.
+    // How often to still send the last picture, if the screen does not change. That makes it
+    // sharper for a second.
+    int repeats;
 } StreamSource;
 
 // Gives the sender the next frame if it is time for one. Skips the picture if the other device is

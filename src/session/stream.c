@@ -3,20 +3,19 @@
 #include "pixel_convert.h"
 #include "test_picture.h"
 
-#define PICTURE_EVERY_MS (1000 / STREAM_FPS)
-// Encoding the same picture again makes it sharper. After a second, that is done.
-#define REPEATS          STREAM_FPS
-
-// Makes the picture and the encoder, again if the size of the screen changed.
+// Makes the picture and the encoder, again if the quality or the size of the screen changed.
 static bool prepare(StreamSource *source, int width, int height)
 {
-    if (source->encoder != NULL && source->picture.width == width &&
-        source->picture.height == height) {
+    if (source->encoder != NULL && source->made_with == source->quality &&
+        source->picture.width == width && source->picture.height == height) {
         return true;
     }
     video_encoder_destroy(source->encoder);
     video_picture_free(&source->picture);
-    VideoFormat format = {width, height, STREAM_FPS, STREAM_KILOBITS};
+    VideoFormat format = stream_quality_format(source->quality);
+    format.width = width;
+    format.height = height;
+    source->made_with = source->quality;
     source->encoder = video_encoder_create(&format);
     return source->encoder != NULL && video_picture_create(&source->picture, width, height);
 }
@@ -32,23 +31,30 @@ static bool read_screen(StreamSource *source)
     }
     Pixels pixels;
     ScreenCaptureResult result = screen_capture_update(source->capture, &pixels);
-    if (result != SCREEN_CAPTURE_NEW) {
-        return result == SCREEN_CAPTURE_SAME;
+    if (result == SCREEN_CAPTURE_FAILED) {
+        return false;
     }
+    // The viewer sees a new quality at once, even if nothing moves on the screen.
+    if (result == SCREEN_CAPTURE_SAME &&
+        (source->made_with == source->quality || !screen_capture_last(source->capture, &pixels))) {
+        return true;
+    }
+    VideoFormat limits = stream_quality_format(source->quality);
     int width = pixels.width;
     int height = pixels.height;
-    pixel_fit(&width, &height, STREAM_WIDTH, STREAM_HEIGHT);
-    source->repeats = REPEATS;
+    pixel_fit(&width, &height, limits.width, limits.height);
+    source->repeats = limits.fps;
     return prepare(source, width, height) && pixel_convert(&source->picture, &pixels);
 }
 
 static bool draw_test_picture(StreamSource *source)
 {
-    if (!prepare(source, STREAM_WIDTH, STREAM_HEIGHT)) {
+    VideoFormat format = stream_quality_format(source->quality);
+    if (!prepare(source, format.width, format.height)) {
         return false;
     }
     test_picture_draw(&source->picture, source->step++);
-    source->repeats = REPEATS;
+    source->repeats = format.fps;
     return true;
 }
 
@@ -57,9 +63,10 @@ bool stream_source_update(StreamSource *source, VideoSender *sender, int64_t now
     if (now_ms < source->next_ms) {
         return true;
     }
-    source->next_ms += PICTURE_EVERY_MS;
+    int picture_every_ms = 1000 / stream_quality_format(source->quality).fps;
+    source->next_ms += picture_every_ms;
     if (source->next_ms <= now_ms) {
-        source->next_ms = now_ms + PICTURE_EVERY_MS; // Too late to catch up.
+        source->next_ms = now_ms + picture_every_ms; // Too late to catch up.
     }
     if (!video_sender_is_ready(sender)) {
         return true;

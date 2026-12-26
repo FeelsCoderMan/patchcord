@@ -22,6 +22,7 @@ typedef enum {
     TRY_FILE_CODE,
     END_SENDING,
     END_RECEIVING,
+    SET_QUALITY,
     SHARE,
     TRY_STREAM_CODE,
     END_SHARING,
@@ -35,7 +36,8 @@ typedef struct {
     FileBatch files;              // Only for SEND_FILES, which owns the list.
     FileBatchDigest seen;         // Only for TRY_FILE_CODE, like the folder.
     Path folder;
-    ScreenSource screen; // Only for SHARE, which owns it.
+    StreamQuality quality; // Only for SET_QUALITY.
+    ScreenSource screen;   // Only for SHARE, which owns it.
 } Command;
 
 struct ConnectorThread {
@@ -75,6 +77,9 @@ static void take_commands(ConnectorThread *thread)
             break;
         case END_RECEIVING:
             connector_end_receiving(&thread->connector);
+            break;
+        case SET_QUALITY:
+            connector_set_quality(&thread->connector, command.quality);
             break;
         case SHARE:
             connector_share(&thread->connector, &command.screen);
@@ -266,6 +271,11 @@ bool connector_thread_next_list(ConnectorThread *thread, FileBatch *out)
 bool connector_thread_next_picture(ConnectorThread *thread, VideoPicture *out)
 {
     return queue_try_pop(thread->pictures, out);
+}
+
+bool connector_thread_set_quality(ConnectorThread *thread, StreamQuality quality)
+{
+    return queue_push(thread->commands, &(Command){.kind = SET_QUALITY, .quality = quality});
 }
 
 bool connector_thread_share(ConnectorThread *thread, ScreenSource *screen)

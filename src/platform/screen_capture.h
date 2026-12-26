@@ -24,5 +24,9 @@ ScreenCapture *screen_capture_open(ScreenSource *source);
 // Looks for new pixels, without waiting. They stay valid until the next call.
 ScreenCaptureResult screen_capture_update(ScreenCapture *capture, Pixels *out);
 
+// Gives the last pixels again, until the next update. Call it after SCREEN_CAPTURE_SAME. False if
+// there are none.
+bool screen_capture_last(ScreenCapture *capture, Pixels *out);
+
 // NULL does nothing.
 void screen_capture_close(ScreenCapture *capture);
