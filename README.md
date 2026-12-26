@@ -17,7 +17,7 @@ extract it and start `patchcord`.
 - **Windows 10 or 11:** the app isn't signed, so Windows may warn you. Click **More info**, then **Run anyway**
 - **Linux:** made for Fedora 44 or newer. Other systems may work, but nobody has tested them yet
 
-### Build it yourself
+### Building from source
 
 `make run` builds and starts Patchcord. On Linux, `make install` adds it to your desktop menu.
 
@@ -30,7 +30,7 @@ extract it and start `patchcord`.
 | Window | `wayland-devel libxkbcommon-devel libX11-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel` | Part of Windows |
 | `make lint` and `make format` | `clang-tools-extra` | `mingw-w64-clang-x86_64-clang-tools-extra` |
 
-## Use it
+## How to use Patchcord
 
 Connecting, sending files and sharing your screen each need a code. It appears on your device, and
 you type it on the other one.
