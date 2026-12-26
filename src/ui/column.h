@@ -7,14 +7,15 @@ typedef enum {
     PAGE_DEVICES,
     PAGE_FILES,
     PAGE_SCREEN,
+    PAGE_SETTINGS, // At the bottom end of the column.
     PAGE_COUNT,
 } Page;
 
 // What the column shows about each page.
 typedef struct {
     Page selected;
-    bool connected;           // Without a connection, only PAGE_DEVICES can be opened.
-    bool waiting[PAGE_COUNT]; // A request waits on this page.
+    bool connected;           // Without a connection, PAGE_FILES and PAGE_SCREEN are grey.
+    bool waiting[PAGE_COUNT]; // Something waits for the user on this page.
 } Column;
 
 // Handles the mouse. Returns the page that should be open now.

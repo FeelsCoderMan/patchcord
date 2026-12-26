@@ -6,6 +6,7 @@
 #include "ui/file_screen.h"
 #include "ui/header.h"
 #include "ui/page.h"
+#include "ui/settings_screen.h"
 #include "ui/stream_screen.h"
 #include "ui/style.h"
 #include "ui/text.h"
@@ -29,6 +30,7 @@ typedef struct {
     ConnectionScreen connection_screen;
     FileScreen file_screen;
     StreamScreen stream_screen;
+    SettingsScreen settings_screen;
 } App;
 
 // Starts to look for devices and to accept requests. False if a port is taken.
@@ -81,16 +83,40 @@ static bool is_choosing_monitor(const App *app)
            stream_screen_mode(&app->stream_screen, &app->status) == STREAM_SCREEN_MONITORS;
 }
 
+// Tells whether a request or the end of a connection waits on the page with the devices.
+static bool is_connection_waiting(const App *app)
+{
+    return app->status.state == CONNECTOR_ASKING || app->status.state > CONNECTOR_CONNECTED;
+}
+
 static Column make_column(const App *app)
 {
     const ConnectorStatus *status = &app->status;
     bool connected = status->state == CONNECTOR_CONNECTED;
-    Column column = {.selected = connected ? app->page : PAGE_DEVICES, .connected = connected};
+    bool settings = app->page == PAGE_SETTINGS;
+    Column column = {.selected = connected || settings ? app->page : PAGE_DEVICES,
+                     .connected = connected};
+    column.waiting[PAGE_DEVICES] = settings && is_connection_waiting(app);
     column.waiting[PAGE_FILES] = connected && app->page != PAGE_FILES &&
                                  status->receiving.state == FILE_REQUEST_ASKING;
     column.waiting[PAGE_SCREEN] = connected && app->page != PAGE_SCREEN &&
                                   status->viewing.state == STREAM_REQUEST_ASKING;
     return column;
+}
+
+// Opens the page that the user clicked in the column. False if it stays the same.
+static bool change_page(App *app)
+{
+    Column column = make_column(app);
+    Page page = column_update(&column);
+    if (page == column.selected) {
+        return false;
+    }
+    app->page = page;
+    if (page == PAGE_SETTINGS) {
+        settings_screen_open(&app->settings_screen);
+    }
+    return true;
 }
 
 // All devices, with the connected one selected.
@@ -104,13 +130,8 @@ static DeviceList connected_devices(const App *app)
 static void update_connected(App *app)
 {
     bool viewing = is_viewing(app);
-    if (!viewing && !is_choosing_monitor(app)) {
-        Column column = make_column(app);
-        Page page = column_update(&column);
-        if (page != app->page) {
-            app->page = page;
-            return; // The click was only for the column.
-        }
+    if (!viewing && !is_choosing_monitor(app) && change_page(app)) {
+        return; // The click was only for the column.
     }
     stream_screen_update(&app->stream_screen, &app->status, app->connector,
                          app->page == PAGE_SCREEN);
@@ -134,9 +155,12 @@ static void update_screen(App *app)
         update_connected(app);
         return;
     }
-    app->page = PAGE_FILES; // For the next connection.
     file_screen_clear(&app->file_screen);
     stream_screen_clear(&app->stream_screen);
+    if (change_page(app) || app->page == PAGE_SETTINGS) {
+        return;
+    }
+    app->page = PAGE_FILES; // For the next connection.
     if (app->status.state == CONNECTOR_IDLE) {
         Device to;
         if (device_screen_update(&app->device_screen, &app->devices, &to)) {
@@ -196,7 +220,9 @@ static void draw(const App *app)
     ClearBackground(COLOR_BACKGROUND);
     Column column = make_column(app);
     column_draw(&column);
-    if (app->connector == NULL) {
+    if (app->page == PAGE_SETTINGS) {
+        settings_screen_draw(&app->settings_screen);
+    } else if (app->connector == NULL) {
         draw_title();
         text_draw("Cannot use the network. Is Patchcord already open?", (int)page_area().x,
                   2 * MARGIN + TITLE_SIZE, TEXT_SIZE, COLOR_TEXT);
@@ -228,6 +254,8 @@ int main(void)
         if (started) {
             update_network(&app);
             update_screen(&app);
+        } else {
+            change_page(&app);
         }
         draw(&app);
     }
