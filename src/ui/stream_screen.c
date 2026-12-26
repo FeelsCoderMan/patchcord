@@ -17,6 +17,8 @@
 #define CONTENT_TOP     78
 #define CODE_BUTTON_TOP (CONTENT_TOP + CODE_BOX_HEIGHT + 30)
 #define BUTTONS_MAX     3
+#define VIEWER_MARGIN   20
+#define NOTE_PADDING    18
 // How long the buttons of the viewer stay after the mouse moved.
 #define BUTTON_SECONDS  2
 #define DESKTOP_STOPPED "The desktop stopped sharing."
@@ -170,13 +172,13 @@ static bool is_enabled(const StreamScreen *screen, const ConnectorStatus *status
 
 static Button back_button(void)
 {
-    return button_make(MARGIN, MARGIN, "Back");
+    return button_make(VIEWER_MARGIN, VIEWER_MARGIN, "Back to Patchcord");
 }
 
 static Button stop_button(void)
 {
     Button back = back_button();
-    return button_make((int)(back.box.x + back.box.width) + GAP, MARGIN, "Stop");
+    return button_make((int)(back.box.x + back.box.width) + GAP, VIEWER_MARGIN, "Stop");
 }
 
 // Tells our user what happened to the stream in one direction. NULL if there is nothing to say.
@@ -395,6 +397,10 @@ void stream_screen_update(StreamScreen *screen, const ConnectorStatus *status,
 void stream_screen_draw(const StreamScreen *screen, const ConnectorStatus *status, int64_t now_ms)
 {
     box_fill(page_box(), BOX_RADIUS, COLOR_BOX);
+    if (stream_screen_mode(screen, status) == STREAM_SCREEN_MONITORS) {
+        monitor_picker_draw(screen_monitors(screen->screen), screen->monitor);
+        return;
+    }
     Content content = content_for(screen, status);
     int top = content_top(&content);
     page_draw_headline(content.headline, status->other.name, content.no_name, top);
@@ -418,11 +424,6 @@ void stream_screen_draw(const StreamScreen *screen, const ConnectorStatus *statu
     }
 }
 
-void stream_screen_draw_monitors(const StreamScreen *screen)
-{
-    monitor_picker_draw(screen_monitors(screen->screen), screen->monitor);
-}
-
 void stream_screen_draw_viewer(const StreamScreen *screen, const ConnectorStatus *status)
 {
     viewer_draw(&screen->viewer);
@@ -435,10 +436,12 @@ void stream_screen_draw_viewer(const StreamScreen *screen, const ConnectorStatus
     if (status->receiving.state == FILE_REQUEST_ASKING) {
         // No name and no files, because others may see this window in a call.
         const char *text = "Request waiting";
-        int y = GetScreenHeight() - MARGIN - TEXT_SIZE;
-        DrawRectangle(MARGIN - GAP, y - GAP, text_width(text, TEXT_SIZE) + 2 * GAP,
-                      TEXT_SIZE + 2 * GAP, COLOR_BOX);
-        text_draw(text, MARGIN, y, TEXT_SIZE, COLOR_TEXT);
+        int y = GetScreenHeight() - VIEWER_MARGIN - BUTTON_HEIGHT;
+        Rectangle box = {VIEWER_MARGIN, (float)y,
+                         (float)(text_width(text, TEXT_SIZE) + 2 * NOTE_PADDING), BUTTON_HEIGHT};
+        box_fill(box, BOX_RADIUS, COLOR_BOX);
+        text_draw(text, VIEWER_MARGIN + NOTE_PADDING, y + (BUTTON_HEIGHT - TEXT_SIZE) / 2,
+                  TEXT_SIZE, COLOR_TEXT);
     }
 }
 

@@ -60,8 +60,9 @@ code on the other device. The files arrive in its Downloads folder and never rep
 To share your screen, open Screen on the left, click Share screen and type the code on the
 other device, also under Screen. On Linux, you first choose a monitor in the dialog of your desktop. On Windows, Patchcord asks if there are
 several monitors. Windows may draw a yellow border around the shared one, and needs Windows 10
-version 1903 or newer. In the viewer, move the mouse to get the buttons. Back, or Escape,
-leaves it while the stream goes on.
+version 1903 or newer. In the viewer, move the mouse to get the buttons. Back to
+Patchcord, or Escape, leaves it while the stream goes on. It fills the whole window, so maximize
+the window for the largest picture.
 
 A code works for 60 seconds and allows 3 tries. To change that, set
 `PATCHCORD_CODE_TTL_SECONDS` (10 to 600) or `PATCHCORD_CODE_MAX_ATTEMPTS` (1 to 10) on the

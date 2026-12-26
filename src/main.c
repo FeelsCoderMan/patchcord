@@ -74,6 +74,13 @@ static bool is_viewing(const App *app)
            stream_screen_mode(&app->stream_screen, &app->status) == STREAM_SCREEN_VIEWER;
 }
 
+// Tells whether the dialog for the monitors covers the window.
+static bool is_choosing_monitor(const App *app)
+{
+    return app->page == PAGE_SCREEN &&
+           stream_screen_mode(&app->stream_screen, &app->status) == STREAM_SCREEN_MONITORS;
+}
+
 static Column make_column(const App *app)
 {
     const ConnectorStatus *status = &app->status;
@@ -97,7 +104,7 @@ static DeviceList connected_devices(const App *app)
 static void update_connected(App *app)
 {
     bool viewing = is_viewing(app);
-    if (!viewing) {
+    if (!viewing && !is_choosing_monitor(app)) {
         Column column = make_column(app);
         Page page = column_update(&column);
         if (page != app->page) {
@@ -167,18 +174,11 @@ static void draw_connected(const App *app)
         device_screen_draw(&app->device_screen, &devices, app->name, true);
         return;
     }
-    bool screen_open = app->page == PAGE_SCREEN;
-    if (screen_open &&
-        stream_screen_mode(&app->stream_screen, &app->status) == STREAM_SCREEN_MONITORS) {
-        draw_title();
-        stream_screen_draw_monitors(&app->stream_screen);
-        return;
-    }
     bool shared = app->status.sharing.state == STREAM_REQUEST_APPROVED ||
                   app->status.viewing.state == STREAM_REQUEST_APPROVED;
     header_draw_joined(&(HeaderSide){"This computer", app->name},
                        &(HeaderSide){"Connected", app->status.other.name}, shared);
-    if (screen_open) {
+    if (app->page == PAGE_SCREEN) {
         stream_screen_draw(&app->stream_screen, &app->status, clock_now_ms());
     } else {
         file_screen_draw(&app->file_screen, &app->status, clock_now_ms());

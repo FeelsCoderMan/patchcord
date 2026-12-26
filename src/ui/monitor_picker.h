@@ -1,4 +1,4 @@
-// The page on which our user chooses one of several monitors. Linux does not need it, because the
+// The dialog in which our user chooses one of several monitors. Linux does not need it, because the
 // desktop asks there.
 #pragma once
 
@@ -13,5 +13,5 @@ typedef enum {
 // Handles the mouse and the keyboard. Selected is the place of a monitor in the list.
 MonitorPickerAction monitor_picker_update(const ScreenMonitors *monitors, int *selected);
 
-// Draws it between BeginDrawing and EndDrawing.
+// Darkens everything that is already drawn, and draws the dialog over it.
 void monitor_picker_draw(const ScreenMonitors *monitors, int selected);

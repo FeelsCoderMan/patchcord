@@ -22,7 +22,7 @@ typedef struct {
 // What the window should show.
 typedef enum {
     STREAM_SCREEN_PAGE,     // The open page. For the screen, that is stream_screen_draw.
-    STREAM_SCREEN_MONITORS, // The same, but stream_screen_draw_monitors for the screen.
+    STREAM_SCREEN_MONITORS, // The same. The page for the screen asks which monitor to share.
     STREAM_SCREEN_VIEWER,   // Only stream_screen_draw_viewer, and nothing private.
 } StreamScreenMode;
 
@@ -33,9 +33,9 @@ StreamScreenMode stream_screen_mode(const StreamScreen *screen, const ConnectorS
 void stream_screen_update(StreamScreen *screen, const ConnectorStatus *status,
                           ConnectorThread *thread, bool open);
 
-// These draw between BeginDrawing and EndDrawing.
+// These draw between BeginDrawing and EndDrawing. The first one comes after everything else on the
+// page, because the list of monitors covers it.
 void stream_screen_draw(const StreamScreen *screen, const ConnectorStatus *status, int64_t now_ms);
-void stream_screen_draw_monitors(const StreamScreen *screen);
 void stream_screen_draw_viewer(const StreamScreen *screen, const ConnectorStatus *status);
 
 // Forgets everything, when the connection is over.
