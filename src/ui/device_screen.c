@@ -115,7 +115,7 @@ static bool submit_address(DeviceScreen *screen, Device *out)
 {
     *out = (Device){.address = {.port = DISCOVERY_PORT}};
     if (!net_ip_from_text(screen->typed.text, &out->address.ip)) {
-        screen->hint = "Not a full address. Example: 192.168.1.20";
+        screen->hint = "Example: 192.168.1.20";
         return false;
     }
     screen->typed = (NetIpText){0};
@@ -302,10 +302,10 @@ void device_screen_draw(const DeviceScreen *screen, const DeviceList *devices, c
     draw_devices(screen, devices, own_name, connected);
     if (connected) {
         Button disconnect = disconnect_button(devices);
-        const char *why = "Disconnect first to choose another device";
         button_draw(&disconnect, true);
-        text_draw(why, (int)disconnect.box.x - 2 * GAP - text_width(why, TEXT_SIZE),
-                  (int)disconnect.box.y + (BUTTON_HEIGHT - TEXT_SIZE) / 2, TEXT_SIZE, COLOR_QUIET);
+        // Not next to the button, because the cable hangs there.
+        text_draw("Disconnect first to choose another device", (int)page_area().x,
+                  MARGIN + HEADING_SIZE + GAP, TEXT_SIZE, COLOR_QUIET);
         return;
     }
     if (selected < devices->count) {
