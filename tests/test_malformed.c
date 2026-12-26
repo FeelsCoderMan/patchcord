@@ -232,7 +232,6 @@ static void reset(Target *target)
 {
     file_requests_clear(&target->files);
     stream_requests_clear(&target->streams);
-    memcpy(target->files.folder.text, ".", sizeof ".");
     FileBatch batch = {0};
     CHECK(file_batch_add(&batch, &(FileEntry){.name = "ours.txt", .size = 5}));
     CHECK(file_request_start(&target->files.sending, &batch, &RULES));
@@ -322,7 +321,7 @@ static void test_messages(void)
             damage(message.data, &message.size, CONNECTION_DATA_SIZE);
         }
         FileBatchDigest seen = file_batch_digest(&target.files.receiving.batch);
-        file_request_try_code(&target.files.receiving, "123456", &seen);
+        file_request_try_code(&target.files.receiving, "123456", &seen, &(Path){"."});
         stream_request_try_code(&target.streams.receiving, "123456");
         FileRequestState files = target.files.receiving.state;
         StreamRequestState stream = target.streams.receiving.state;

@@ -108,7 +108,7 @@ static void test_connect_and_stop(void)
     CHECK(connector_thread_next_list(responder, &shown) && shown.count == 1);
     code = next_files(requester, true, FILE_REQUEST_SHOWING_CODE).code;
     FileBatchDigest seen = file_batch_digest(&shown);
-    CHECK(connector_thread_try_file_code(responder, code.digits, &seen));
+    CHECK(connector_thread_try_file_code(responder, code.digits, &seen, &(Path){"."}));
     // There is no such file, so it fails and nothing is saved.
     CHECK(next_files(responder, false, FILE_REQUEST_DONE).failed == 1);
     CHECK(next_files(requester, true, FILE_REQUEST_DONE).failed == 1);

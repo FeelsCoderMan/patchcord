@@ -54,7 +54,8 @@ bool file_request_start(FileRequest *request, FileBatch *batch, const CodeRules 
     return true;
 }
 
-bool file_request_try_code(FileRequest *request, const char *digits, const FileBatchDigest *seen)
+bool file_request_try_code(FileRequest *request, const char *digits, const FileBatchDigest *seen,
+                           const Path *folder)
 {
     if (request->state != FILE_REQUEST_ASKING || strlen(digits) != CODE_LENGTH ||
         strspn(digits, "0123456789") != CODE_LENGTH) {
@@ -68,6 +69,7 @@ bool file_request_try_code(FileRequest *request, const char *digits, const FileB
     memcpy(data + 1, digits, CODE_LENGTH);
     memcpy(data + 1 + CODE_LENGTH, digest.bytes, sizeof digest.bytes);
     send_later(request, MESSAGE_FILE_TRY, data, sizeof data);
+    request->folder = *folder;
     request->wrong_code = false;
     request->state = FILE_REQUEST_CHECKING;
     return true;
@@ -214,14 +216,14 @@ static bool on_approved(FileRequest *request)
 }
 
 // Responder: a part of a file, or its end.
-static bool on_file(FileRequest *request, const ChannelMessage *message, const char *folder)
+static bool on_file(FileRequest *request, const ChannelMessage *message)
 {
     if (request->state != FILE_REQUEST_APPROVED) {
         // After our user said no, some data may still arrive. Before a code, it is forbidden.
         return !is_running(request);
     }
-    FileTransferResult result = file_transfer_receive(&request->transfer, &request->batch, folder,
-                                                      message);
+    FileTransferResult result = file_transfer_receive(&request->transfer, &request->batch,
+                                                      request->folder.text, message);
     if (result == FILE_TRANSFER_DONE) {
         size_t failed = request->transfer.failed;
         unsigned char data[SAVED_SIZE];
@@ -263,7 +265,7 @@ bool file_requests_receive(FileRequests *requests, const ChannelMessage *message
     FileRequest *sending = &requests->sending;
     FileRequest *receiving = &requests->receiving;
     if (file_transfer_is_message(message)) {
-        return on_file(receiving, message, requests->folder.text);
+        return on_file(receiving, message);
     }
     switch (message->kind) {
     case MESSAGE_FILE_ENTRY:

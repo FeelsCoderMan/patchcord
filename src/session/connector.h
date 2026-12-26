@@ -118,7 +118,9 @@ void connector_end(Connector *connector);
 bool connector_send_files(Connector *connector, FileBatch *batch);
 
 // Tries the digits that our user typed to receive the files of the list that the user saw.
-void connector_try_file_code(Connector *connector, const char *digits, const FileBatchDigest *seen);
+// They are saved in the folder.
+void connector_try_file_code(Connector *connector, const char *digits, const FileBatchDigest *seen,
+                             const Path *folder);
 
 // Cancels our request to send files, or rejects the one of the other device.
 void connector_end_sending(Connector *connector);

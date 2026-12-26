@@ -33,8 +33,9 @@ typedef struct {
     Device to;                    // Only for REQUEST.
     char digits[CODE_LENGTH + 1]; // Only for the three TRY commands.
     FileBatch files;              // Only for SEND_FILES, which owns the list.
-    FileBatchDigest seen;         // Only for TRY_FILE_CODE.
-    ScreenSource screen;          // Only for SHARE, which owns it.
+    FileBatchDigest seen;         // Only for TRY_FILE_CODE, like the folder.
+    Path folder;
+    ScreenSource screen; // Only for SHARE, which owns it.
 } Command;
 
 struct ConnectorThread {
@@ -66,7 +67,8 @@ static void take_commands(ConnectorThread *thread)
             file_batch_clear(&command.files); // Still full if it was not possible.
             break;
         case TRY_FILE_CODE:
-            connector_try_file_code(&thread->connector, command.digits, &command.seen);
+            connector_try_file_code(&thread->connector, command.digits, &command.seen,
+                                    &command.folder);
             break;
         case END_SENDING:
             connector_end_sending(&thread->connector);
@@ -236,9 +238,10 @@ bool connector_thread_try_code(ConnectorThread *thread, const char *digits)
 }
 
 bool connector_thread_try_file_code(ConnectorThread *thread, const char *digits,
-                                    const FileBatchDigest *seen)
+                                    const FileBatchDigest *seen, const Path *folder)
 {
-    return push_digits(thread, (Command){.kind = TRY_FILE_CODE, .seen = *seen}, digits);
+    return push_digits(thread, (Command){.kind = TRY_FILE_CODE, .seen = *seen, .folder = *folder},
+                       digits);
 }
 
 bool connector_thread_try_stream_code(ConnectorThread *thread, const char *digits)

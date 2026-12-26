@@ -85,7 +85,7 @@ static void ask(Pair *pair, Side *from, Side *to, size_t count)
 static bool try_code(FileRequest *request, const char *digits)
 {
     FileBatchDigest seen = file_batch_digest(&request->batch);
-    return file_request_try_code(request, digits, &seen);
+    return file_request_try_code(request, digits, &seen, &(Path){"."});
 }
 
 static void type_wrong_code(Side *from, Side *to)
@@ -138,7 +138,7 @@ static void test_other_list(void)
     FileBatchDigest seen = file_batch_digest(&pair->b.files.receiving.batch);
     pair->b.files.receiving.batch.files[1].size = 5;
     const char *digits = pair->a.files.sending.code.digits;
-    CHECK(!file_request_try_code(&pair->b.files.receiving, digits, &seen));
+    CHECK(!file_request_try_code(&pair->b.files.receiving, digits, &seen, &(Path){"."}));
     CHECK(try_code(&pair->b.files.receiving, digits));
     run_until(pair, &pair->b.files.receiving, FILE_REQUEST_ASKING);
     CHECK(pair->b.files.receiving.wrong_code);

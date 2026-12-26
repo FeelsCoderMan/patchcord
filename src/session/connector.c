@@ -191,9 +191,6 @@ static void update_pairing(Connector *connector)
         const Device *other = &connector->connection.other;
         connector->status.other.id = other->id;
         memcpy(connector->status.other.name, other->name, sizeof other->name);
-        if (!path_downloads(&connector->files.folder)) {
-            connector->files.folder.text[0] = '\0'; // Saving fails, but sending works.
-        }
         set_state(connector, CONNECTOR_CONNECTED);
         return;
     default:
@@ -212,9 +209,10 @@ bool connector_send_files(Connector *connector, FileBatch *batch)
            file_request_start(&connector->files.sending, batch, &connector->rules);
 }
 
-void connector_try_file_code(Connector *connector, const char *digits, const FileBatchDigest *seen)
+void connector_try_file_code(Connector *connector, const char *digits, const FileBatchDigest *seen,
+                             const Path *folder)
 {
-    file_request_try_code(&connector->files.receiving, digits, seen);
+    file_request_try_code(&connector->files.receiving, digits, seen, folder);
 }
 
 void connector_end_sending(Connector *connector)

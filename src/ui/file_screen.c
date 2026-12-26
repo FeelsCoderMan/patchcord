@@ -269,7 +269,8 @@ static void update_receiving(FileScreen *screen, const ConnectorStatus *status,
     bool enter = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
     if (strlen(screen->digits) == CODE_LENGTH && (enter || button_clicked(&accept))) {
         FileBatchDigest seen = file_batch_digest(&screen->offered);
-        connector_thread_try_file_code(thread, screen->digits, &seen);
+        connector_thread_try_file_code(thread, screen->digits, &seen, &screen->folder);
+        screen->saved_in = screen->folder;
         screen->digits[0] = '\0';
     } else if (button_clicked(&reject)) {
         connector_thread_end_receiving(thread);
@@ -303,7 +304,7 @@ void file_screen_clear(FileScreen *screen)
     close_dialog(screen);
     file_batch_clear(&screen->chosen);
     file_batch_clear(&screen->offered);
-    *screen = (FileScreen){0};
+    *screen = (FileScreen){.folder = screen->folder};
 }
 
 // The same thing in two lengths. The short one is for a small window or a long name.
@@ -312,7 +313,8 @@ static const char *fitting(const char *text, const char *short_text, int width)
     return text_width_bold(text, TEXT_SIZE) <= width ? text : short_text;
 }
 
-// Tells why a request is over. NULL if it is not, or if there is nothing to say.
+// Tells why a request is over. NULL if it is not, or if there is nothing to say. What depends on
+// the folder is in receiving_ending.
 static const char *ending(const FileStatus *files, bool sending)
 {
     switch (files->state) {
@@ -320,9 +322,9 @@ static const char *ending(const FileStatus *files, bool sending)
         if (files->failed > 0) {
             return TextFormat("Files that failed: %zu", files->failed);
         }
-        return sending ? "The other device has them" : "They are in Downloads";
+        return "The other device has them";
     case FILE_REQUEST_FAILED:
-        return sending ? "The other device cannot save them" : "Cannot save files in Downloads";
+        return "The other device cannot save them";
     case FILE_REQUEST_REJECTED:
         return sending ? "The other user said no" : "You rejected the files";
     case FILE_REQUEST_STOPPED:
@@ -495,6 +497,25 @@ static void draw_sending(const FileScreen *screen, const ConnectorStatus *status
     }
 }
 
+// What people call a folder: "Inbox" for "/home/me/Inbox", but "D:/" stays as it is.
+static const char *folder_name(const Path *folder)
+{
+    const char *name = path_file_name(folder->text);
+    return name[0] != '\0' ? name : folder->text;
+}
+
+static const char *receiving_ending(const FileScreen *screen, const FileStatus *files, int width)
+{
+    const char *name = folder_name(&screen->saved_in);
+    if (files->state == FILE_REQUEST_DONE && files->failed == 0) {
+        return fitting(TextFormat("They are in %s", name), "They are saved", width);
+    }
+    if (files->state == FILE_REQUEST_FAILED) {
+        return fitting(TextFormat("Cannot save files in %s", name), "Cannot save the files", width);
+    }
+    return ending(files, false);
+}
+
 static Words receiving_words(const FileScreen *screen, const ConnectorStatus *status, int width,
                              int64_t now_ms)
 {
@@ -502,7 +523,7 @@ static Words receiving_words(const FileScreen *screen, const ConnectorStatus *st
     size_t count = screen->offered.count;
     const char *word = files_word(count);
     int seconds = code_seconds_left(&files->code, now_ms);
-    const char *why = ending(files, false);
+    const char *why = receiving_ending(screen, files, width);
     switch (files->state) {
     case FILE_REQUEST_ASKING:
     case FILE_REQUEST_CHECKING: {
@@ -536,11 +557,12 @@ static Words receiving_words(const FileScreen *screen, const ConnectorStatus *st
     if (why != NULL) {
         return (Words){"Receive files", why, true};
     }
-    return (Words){
-        "Receive files",
-        fitting("Nothing yet. Files go to Downloads", "Files go to Downloads", width),
-        false,
-    };
+    if (screen->folder.text[0] == '\0') {
+        return (Words){"Receive files", "There is no folder for them", true};
+    }
+    const char *name = folder_name(&screen->folder);
+    return (Words){"Receive files",
+                   fitting(TextFormat("Files go to %s", name), "Nothing yet", width), false};
 }
 
 static void draw_receiving(const FileScreen *screen, const ConnectorStatus *status, int64_t now_ms)

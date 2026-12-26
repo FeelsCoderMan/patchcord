@@ -42,4 +42,4 @@ bool connector_thread_end_viewing(ConnectorThread *thread);
 bool connector_thread_try_code(ConnectorThread *thread, const char *digits);
 bool connector_thread_try_stream_code(ConnectorThread *thread, const char *digits);
 bool connector_thread_try_file_code(ConnectorThread *thread, const char *digits,
-                                    const FileBatchDigest *seen);
+                                    const FileBatchDigest *seen, const Path *folder);

@@ -24,7 +24,7 @@ static void open_side(Side *out, NetSocket socket, CpaceRole role)
 {
     Pairing pairing = {.state = PAIRING_APPROVED, .role = role};
     channel_open(&pairing.channel, socket);
-    *out = (Side){.files.folder.text = "."};
+    *out = (Side){0};
     CHECK(connection_open(&out->connection, &pairing, 0));
 }
 
@@ -109,13 +109,20 @@ static void add(FileBatch *batch, const char *path, uint64_t size)
 }
 
 // Asks to send the files and types the right code.
-static void approve(Pair *pair, Side *from, Side *to, FileBatch *batch)
+static void approve_into(Pair *pair, Side *from, Side *to, FileBatch *batch, const char *folder)
 {
     CHECK(file_request_start(&from->files.sending, batch, &RULES));
     run_until(pair, &to->files.receiving, FILE_REQUEST_ASKING);
     FileBatchDigest seen = file_batch_digest(&to->files.receiving.batch);
     const char *digits = from->files.sending.code.digits;
-    CHECK(file_request_try_code(&to->files.receiving, digits, &seen));
+    Path path = {0};
+    CHECK(snprintf(path.text, sizeof path.text, "%s", folder) > 0);
+    CHECK(file_request_try_code(&to->files.receiving, digits, &seen, &path));
+}
+
+static void approve(Pair *pair, Side *from, Side *to, FileBatch *batch)
+{
+    approve_into(pair, from, to, batch, ".");
 }
 
 static void test_both_directions(void)
@@ -196,15 +203,13 @@ static void test_stop(void)
     run_until(pair, &pair->a.files.sending, FILE_REQUEST_STOPPED);
 
     // The folder disappears, for example with a USB stick.
-    memcpy(pair->b.files.folder.text, "gone", sizeof "gone");
     FileBatch batch = {0};
     add(&batch, "source-big.bin", BIG_SIZE);
-    approve(pair, &pair->a, &pair->b, &batch);
+    approve_into(pair, &pair->a, &pair->b, &batch, "gone");
     run_until(pair, &pair->a.files.sending, FILE_REQUEST_FAILED);
     CHECK(pair->b.files.receiving.state == FILE_REQUEST_FAILED);
 
     // The connection ends in the middle.
-    memcpy(pair->b.files.folder.text, ".", sizeof ".");
     send_half(pair);
     stop_pair(pair);
     CHECK(!exists("patchcord-1.part") && !exists("big.bin"));

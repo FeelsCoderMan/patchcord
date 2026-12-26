@@ -6,6 +6,7 @@
 #include "connection.h"
 #include "file_batch.h"
 #include "file_transfer.h"
+#include "platform/path.h"
 
 typedef enum {
     FILE_REQUEST_NONE,
@@ -32,6 +33,7 @@ typedef struct {
     Code code;       // Requester: the code to show. Responder: only the time.
     bool wrong_code; // Responder: the last code was wrong. The user may try again.
     FileTransfer transfer;
+    Path folder;          // Responder: where the files are saved.
     unsigned char number; // Differs from the request before. Late answers are told apart by it.
 
     // The rest is only for file_request.c.
@@ -47,7 +49,6 @@ typedef struct {
 typedef struct {
     FileRequest sending;
     FileRequest receiving;
-    Path folder; // Where files are saved. Set it before the first message.
 } FileRequests;
 
 // Requester: asks to send these files. Takes over the list and leaves it empty.
@@ -55,8 +56,10 @@ typedef struct {
 bool file_request_start(FileRequest *request, FileBatch *batch, const CodeRules *rules);
 
 // Responder: tries the digits that the user typed for the list that the user saw. False if they
-// are not six digits, this is not the moment, or another list has arrived since.
-bool file_request_try_code(FileRequest *request, const char *digits, const FileBatchDigest *seen);
+// are not six digits, this is not the moment, or another list has arrived since. The files are
+// saved in the folder.
+bool file_request_try_code(FileRequest *request, const char *digits, const FileBatchDigest *seen,
+                           const Path *folder);
 
 // Requester: cancels. Responder: rejects. Also stops files that are on their way.
 // Does nothing if there is nothing to end.

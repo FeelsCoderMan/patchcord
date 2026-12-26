@@ -247,6 +247,9 @@ int main(void)
     SetWindowMinSize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
     text_load();
     static App app;
+    if (!path_downloads(&app.file_screen.folder)) {
+        app.file_screen.folder.text[0] = '\0'; // Saving fails, but sending works.
+    }
     bool network = net_start();
     bool started = network && start(&app);
 

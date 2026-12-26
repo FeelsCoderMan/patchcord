@@ -21,6 +21,8 @@ typedef struct {
     bool changed;       // The chosen files are not those of the last request.
     size_t chosen_row;  // The files at the top of both lists.
     size_t offered_row;
+    Path folder;   // Where the next files are saved. Set it before the first update.
+    Path saved_in; // The folder of the files that our user accepted last.
     TransferTime sending_time;
     TransferTime receiving_time;
     char digits[CODE_LENGTH + 1]; // The code that the user is typing.
@@ -32,5 +34,5 @@ void file_screen_update(FileScreen *screen, const ConnectorStatus *status, Conne
 // Draws the screen between BeginDrawing and EndDrawing.
 void file_screen_draw(const FileScreen *screen, const ConnectorStatus *status, int64_t now_ms);
 
-// Forgets everything, when the connection is over.
+// Forgets everything but the folder, when the connection is over.
 void file_screen_clear(FileScreen *screen);
