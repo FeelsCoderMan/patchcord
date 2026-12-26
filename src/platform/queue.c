@@ -50,18 +50,49 @@ void queue_destroy(MessageQueue *queue)
     free(queue);
 }
 
+// Puts a message at the end. Only with the mutex locked and room in the queue.
+static void add_last(MessageQueue *queue, const void *message)
+{
+    size_t place = (queue->first + queue->count) % queue->capacity;
+    memcpy(queue->messages + place * queue->message_size, message, queue->message_size);
+    queue->count++;
+    pthread_cond_signal(&queue->changed);
+}
+
+// Takes the oldest message out. Only with the mutex locked and a message in the queue.
+static void take_first(MessageQueue *queue, void *message)
+{
+    memcpy(message, queue->messages + queue->first * queue->message_size, queue->message_size);
+    queue->first = (queue->first + 1) % queue->capacity;
+    queue->count--;
+}
+
 bool queue_push(MessageQueue *queue, const void *message)
 {
     pthread_mutex_lock(&queue->mutex);
     bool ok = !queue->closed && queue->count < queue->capacity;
     if (ok) {
-        size_t place = (queue->first + queue->count) % queue->capacity;
-        memcpy(queue->messages + place * queue->message_size, message, queue->message_size);
-        queue->count++;
-        pthread_cond_signal(&queue->changed);
+        add_last(queue, message);
     }
     pthread_mutex_unlock(&queue->mutex);
     return ok;
+}
+
+bool queue_push_newest(MessageQueue *queue, const void *message, void *removed)
+{
+    pthread_mutex_lock(&queue->mutex);
+    bool full = queue->count == queue->capacity;
+    bool closed = queue->closed;
+    if (closed) {
+        memcpy(removed, message, queue->message_size);
+    } else {
+        if (full) {
+            take_first(queue, removed);
+        }
+        add_last(queue, message);
+    }
+    pthread_mutex_unlock(&queue->mutex);
+    return closed || full;
 }
 
 static bool pop(MessageQueue *queue, void *message, bool wait)
@@ -72,9 +103,7 @@ static bool pop(MessageQueue *queue, void *message, bool wait)
     }
     bool ok = queue->count > 0;
     if (ok) {
-        memcpy(message, queue->messages + queue->first * queue->message_size, queue->message_size);
-        queue->first = (queue->first + 1) % queue->capacity;
-        queue->count--;
+        take_first(queue, message);
     }
     pthread_mutex_unlock(&queue->mutex);
     return ok;

@@ -18,14 +18,15 @@ void connector_thread_stop(ConnectorThread *thread);
 bool connector_thread_next(ConnectorThread *thread, ConnectorStatus *out);
 
 // Takes the list of files that the other device wants to send. The caller then owns it.
-// It comes before the status that asks for the code. False if there is none.
+// It comes before the status that asks for the code. If the caller is too slow, older lists are
+// left out. False if there is none.
 bool connector_thread_next_list(ConnectorThread *thread, FileBatch *out);
 
 // Asks to send files. Takes over the list and leaves it empty, except when it returns false.
 bool connector_thread_send_files(ConnectorThread *thread, FileBatch *batch);
 
 // Takes the next picture of the stream that we view. The caller then frees it. If the caller is
-// too slow, pictures are left out. False if there is none.
+// too slow, older pictures are left out. False if there is none.
 bool connector_thread_next_picture(ConnectorThread *thread, VideoPicture *out);
 
 // These do the same as in connector.h, a moment later. False if the thread is too far behind.

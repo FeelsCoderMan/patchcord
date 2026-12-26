@@ -7,6 +7,9 @@
 
 static const CodeRules RULES = {.ttl_seconds = 60, .max_attempts = 3};
 
+// More than any queue holds.
+#define LISTS 40
+
 // Starts a thread and fills in the address where the other device finds it.
 static ConnectorThread *start(Device *self)
 {
@@ -110,6 +113,22 @@ static void test_connect_and_stop(void)
     CHECK(next_files(responder, false, FILE_REQUEST_DONE).failed == 1);
     CHECK(next_files(requester, true, FILE_REQUEST_DONE).failed == 1);
     file_batch_clear(&shown);
+
+    // While nobody takes the lists, for example in the viewer, every status still arrives.
+    for (uint64_t size = 1; size <= LISTS; size++) {
+        CHECK(file_batch_add(&files, &(FileEntry){.name = "c.txt", .size = size}));
+        CHECK(connector_thread_send_files(requester, &files));
+        CHECK(next_files(responder, false, FILE_REQUEST_ASKING).total_size == size);
+        CHECK(connector_thread_end_receiving(responder));
+        next_files(requester, true, FILE_REQUEST_REJECTED);
+    }
+    while (connector_thread_next_list(responder, &files)) {
+        file_batch_clear(&shown);
+        shown = files;
+    }
+    CHECK(file_batch_total(&shown) == LISTS); // The newest one is not left out.
+    file_batch_clear(&shown);
+    files = (FileBatch){0};
 
     // In the other direction, rejected. Nobody takes this list, so stopping must free it.
     CHECK(file_batch_add(&files, &(FileEntry){.name = "b.txt", .size = 7}));

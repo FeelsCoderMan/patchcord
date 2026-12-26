@@ -63,13 +63,15 @@ static void make_message(FileTransfer *transfer, const FileBatch *batch)
     transfer->moved += message->size;
 }
 
+static bool is_all_sent(const FileTransfer *transfer, const FileBatch *batch)
+{
+    return !transfer->has_message && transfer->index == batch->count;
+}
+
 bool file_transfer_send(FileTransfer *transfer, const FileBatch *batch, Connection *connection)
 {
-    for (int i = 0; i < SEND_MAX; i++) {
+    for (int i = 0; i < SEND_MAX && !is_all_sent(transfer, batch); i++) {
         if (!transfer->has_message) {
-            if (transfer->index == batch->count) {
-                return true;
-            }
             make_message(transfer, batch);
         }
         if (connection_send(connection, &transfer->message) != NET_OK) {
@@ -77,7 +79,7 @@ bool file_transfer_send(FileTransfer *transfer, const FileBatch *batch, Connecti
         }
         transfer->has_message = false;
     }
-    return false;
+    return is_all_sent(transfer, batch);
 }
 
 // Opens the file that arrives now, if that did not happen yet.

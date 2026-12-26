@@ -11,6 +11,7 @@
 #define WAIT_MS      50
 #define QUEUE_MAX    16
 // Few, because each one is big and only the newest matters.
+#define LISTS_MAX    2
 #define PICTURES_MAX 2
 
 typedef enum {
@@ -95,25 +96,30 @@ static bool report_list(ConnectorThread *thread)
     Connector *connector = &thread->connector;
     if (connector->list_arrived) {
         FileBatch copy = {0};
-        if (!file_batch_copy(&copy, &connector->files.receiving.batch) ||
-            !queue_push(thread->lists, &copy)) {
+        if (!file_batch_copy(&copy, &connector->files.receiving.batch)) {
             file_batch_clear(&copy);
             return false;
+        }
+        FileBatch old;
+        if (queue_push_newest(thread->lists, &copy, &old)) {
+            file_batch_clear(&old);
         }
         connector->list_arrived = false;
     }
     return true;
 }
 
-// Gives the UI its own copy of the newest picture. Without room, the picture is left out.
+// Gives the UI its own copy of the newest picture. This one must not be left out, because the next
+// one comes only when the shared screen changes again.
 static void report_picture(ConnectorThread *thread)
 {
     Connector *connector = &thread->connector;
     if (connector->picture_arrived) {
         VideoPicture copy;
+        VideoPicture old;
         if (video_picture_copy(&copy, &connector->picture) &&
-            !queue_push(thread->pictures, &copy)) {
-            video_picture_free(&copy);
+            queue_push_newest(thread->pictures, &copy, &old)) {
+            video_picture_free(&old);
         }
         connector->picture_arrived = false;
     }
@@ -176,7 +182,7 @@ ConnectorThread *connector_thread_start(NetSocket listener, const Device *self,
     connector_open(&thread->connector, listener, self, rules);
     thread->commands = queue_create(sizeof(Command), QUEUE_MAX);
     thread->statuses = queue_create(sizeof(ConnectorStatus), QUEUE_MAX);
-    thread->lists = queue_create(sizeof(FileBatch), QUEUE_MAX);
+    thread->lists = queue_create(sizeof(FileBatch), LISTS_MAX);
     thread->pictures = queue_create(sizeof(VideoPicture), PICTURES_MAX);
     if (thread->commands == NULL || thread->statuses == NULL || thread->lists == NULL ||
         thread->pictures == NULL || pthread_create(&thread->thread, NULL, run, thread) != 0) {

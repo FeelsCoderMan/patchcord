@@ -204,6 +204,23 @@ static void test_stop(void)
     CHECK(!exists("patchcord-1.part") && !exists("big.bin"));
 }
 
+// With exactly as many messages as one call sends, that call must already say that it is done.
+// Otherwise the answer of the other device seems to come too early.
+static void test_full_round(void)
+{
+    Pair *pair = start_pair();
+    FileBatch batch = {0};
+    FileTransfer transfer = {0};
+    for (int i = 0; i < 256; i++) {
+        // Without a path, each file gives one message: it is skipped.
+        CHECK(file_batch_add(&batch, &(FileEntry){.name = "none.txt", .size = 1}));
+    }
+    CHECK(file_transfer_send(&transfer, &batch, &pair->a.connection));
+    CHECK(transfer.index == batch.count && !transfer.has_message);
+    file_batch_clear(&batch);
+    stop_pair(pair);
+}
+
 // Messages that a device which follows the rules never sends.
 static void test_rules(void)
 {
@@ -242,6 +259,7 @@ int main(void)
     path_remove("patchcord-1.part");
     test_both_directions();
     test_stop();
+    test_full_round();
     test_rules();
     net_stop();
     return 0;

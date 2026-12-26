@@ -17,6 +17,11 @@ void queue_destroy(MessageQueue *queue);
 // Never waits. False if the queue is full or closed; the caller then still owns the message.
 bool queue_push(MessageQueue *queue, const void *message);
 
+// For messages of which only the newest matter. Never waits: if the queue is full, the oldest
+// message moves to removed and makes room. True if the caller now owns what is in removed. If the
+// queue is closed, that is the message itself.
+bool queue_push_newest(MessageQueue *queue, const void *message, void *removed);
+
 // Never waits, so the UI can call it every frame. False if the queue is empty.
 bool queue_try_pop(MessageQueue *queue, void *message);
 
