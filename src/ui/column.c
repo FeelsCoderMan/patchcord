@@ -15,6 +15,7 @@
 static const char *const NAMES[PAGE_COUNT] = {
     [PAGE_DEVICES] = "Devices",
     [PAGE_FILES] = "Files",
+    [PAGE_SCREEN] = "Screen",
 };
 
 static Rectangle row_box(int page)

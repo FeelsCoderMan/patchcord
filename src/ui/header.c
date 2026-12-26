@@ -6,17 +6,20 @@
 #include "style.h"
 #include "text.h"
 
-#define BUTTON_Y     104
-#define TOP          24
-#define WIDTH        166
-#define HEIGHT       72
-#define PADDING      18
-#define LABEL_Y      14
-#define NAME_Y       40
-#define SOCKET_Y     36
+#define BUTTON_Y       104
+#define TOP            24
+#define WIDTH          166
+#define HEIGHT         72
+#define PADDING        18
+#define LABEL_Y        14
+#define NAME_Y         40
+#define SOCKET_Y       36
+// The same for two cables.
+#define UPPER_SOCKET_Y 22
+#define LOWER_SOCKET_Y 48
 // Where the cable ends that nobody has plugged in.
-#define LOOSE_ACROSS 200
-#define LOOSE_DOWN   22
+#define LOOSE_ACROSS   200
+#define LOOSE_DOWN     22
 
 static void draw_side(const HeaderSide *side, float x)
 {
@@ -45,13 +48,18 @@ Button header_disconnect_button(void)
     return button;
 }
 
-void header_draw_joined(const HeaderSide *left, const HeaderSide *right)
+void header_draw_joined(const HeaderSide *left, const HeaderSide *right, bool shared)
 {
     float left_x = page_area().x;
     float right_x = page_right(WIDTH);
     draw_side(left, left_x);
     draw_side(right, right_x);
-    cable_draw_tight((Vector2){left_x + WIDTH, TOP + SOCKET_Y}, (Vector2){right_x, TOP + SOCKET_Y});
+    float cable_y = TOP + (shared ? UPPER_SOCKET_Y : SOCKET_Y);
+    cable_draw_tight((Vector2){left_x + WIDTH, cable_y}, (Vector2){right_x, cable_y});
+    if (shared) {
+        float screen_y = TOP + LOWER_SOCKET_Y;
+        cable_draw_screen((Vector2){left_x + WIDTH, screen_y}, (Vector2){right_x, screen_y});
+    }
     Button disconnect = header_disconnect_button();
     button_draw(&disconnect, true);
 }

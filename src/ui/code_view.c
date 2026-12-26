@@ -40,7 +40,9 @@ static void draw_boxes(const char *digits, int x, int y, const BoxSizes *sizes)
         Rectangle box = {(float)left, (float)y, (float)sizes->width, (float)sizes->height};
         box_fill(box, BOX_RADIUS, COLOR_FILL);
         if (i < typed) {
-            text_draw_centered(TextFormat("%c", digits[i]), left + sizes->width / 2,
+            const char digit[] = {digits[i],
+                                  '\0'}; // TextFormat would reuse the memory of other texts.
+            text_draw_centered(digit, left + sizes->width / 2,
                                y + (sizes->height - sizes->digit_size) / 2, sizes->digit_size,
                                COLOR_TEXT);
         } else if (i == typed) {

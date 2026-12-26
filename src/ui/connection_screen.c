@@ -80,12 +80,6 @@ static bool has_code(ConnectorState state)
     return state == CONNECTOR_SHOWING_CODE || state == CONNECTOR_ASKING;
 }
 
-static int center(void)
-{
-    Rectangle area = page_area();
-    return (int)(area.x + area.width / 2);
-}
-
 static int middle_top(ConnectorState state)
 {
     int height = has_code(state) ? CODE_HEIGHT : MESSAGE_HEIGHT;
@@ -98,17 +92,17 @@ static Button end_button(ConnectorState state)
 {
     int y = middle_top(state) + (has_code(state) ? CODE_BUTTON_TOP : BUTTON_TOP);
     if (state == CONNECTOR_ASKING) {
-        return button_make(center() + GAP / 2, y, "Reject");
+        return button_make(page_center() + GAP / 2, y, "Reject");
     }
     Button button = button_make(0, y, is_over(state) ? "Back to devices" : "Cancel");
-    button.box.x = (float)center() - button.box.width / 2;
+    button.box.x = (float)page_center() - button.box.width / 2;
     return button_with_look(button, is_over(state) ? BUTTON_MAIN : BUTTON_PLAIN);
 }
 
 static Button try_button(void)
 {
     Button button = button_make(0, middle_top(CONNECTOR_ASKING) + CODE_BUTTON_TOP, "Connect");
-    int right = center() - GAP / 2;
+    int right = page_center() - GAP / 2;
     button.box.x = (float)right - button.box.width;
     return button_with_look(button, BUTTON_MAIN);
 }
@@ -140,15 +134,6 @@ ConnectionScreenAction connection_screen_update(ConnectionScreen *screen,
     return CONNECTION_SCREEN_STAY;
 }
 
-static void draw_headline(const Words *words, const char *name, int y)
-{
-    const char *text = TextFormat(words->headline, name);
-    if ((float)text_width(text, HEADING_SIZE) > page_area().width) {
-        text = TextFormat(words->headline, words->no_name);
-    }
-    text_draw_centered(text, center(), y, HEADING_SIZE, COLOR_TEXT);
-}
-
 // Draws our code, or the boxes in which our user types the other one.
 static void draw_code(const ConnectionScreen *screen, const ConnectorStatus *status, int64_t now_ms)
 {
@@ -159,9 +144,9 @@ static void draw_code(const ConnectionScreen *screen, const ConnectorStatus *sta
     if (asking) {
         text = status->wrong_code ? "That code is wrong. Try again. " : "Type the code it shows. ";
     }
-    text_draw_centered(TextFormat("%s%d seconds left", text, seconds), center(), top + DETAIL_TOP,
-                       TEXT_SIZE, status->wrong_code ? COLOR_ERROR : COLOR_QUIET);
-    code_draw_boxes(asking ? screen->digits : status->code.digits, center(), top + CODE_TOP);
+    text_draw_centered(TextFormat("%s%d seconds left", text, seconds), page_center(),
+                       top + DETAIL_TOP, TEXT_SIZE, status->wrong_code ? COLOR_ERROR : COLOR_QUIET);
+    code_draw_boxes(asking ? screen->digits : status->code.digits, page_center(), top + CODE_TOP);
     if (asking) {
         Button try = try_button();
         button_draw(&try, is_complete(screen));
@@ -182,13 +167,13 @@ void connection_screen_draw(const ConnectionScreen *screen, const ConnectorStatu
     header_draw_apart(other_asks ? &other : &self, other_asks ? &self : &other);
 
     int top = middle_top(status->state);
-    draw_headline(&words, name, top);
+    page_draw_headline(words.headline, name, words.no_name, top);
     if (has_code(status->state)) {
         draw_code(screen, status, now_ms);
     }
     for (int i = 0; i < 2 && words.details[i] != NULL; i++) {
-        text_draw_centered(words.details[i], center(), top + DETAIL_TOP + i * LINE_STEP, TEXT_SIZE,
-                           COLOR_QUIET);
+        text_draw_centered(words.details[i], page_center(), top + DETAIL_TOP + i * LINE_STEP,
+                           TEXT_SIZE, COLOR_QUIET);
     }
     Button button = end_button(status->state);
     button_draw(&button, true);

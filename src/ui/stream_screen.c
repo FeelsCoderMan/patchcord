@@ -12,13 +12,11 @@
 
 #include <string.h>
 
-#define NOTICE_BOTTOM   28 // Below the panels.
-#define PANEL_TOP       HEADER_BOTTOM
-#define PANEL_HEIGHT    230
-#define CODE_SIZE       60
-#define FIELD_WIDTH     170
-#define FIELD_HEIGHT    50
-#define FIELD_TEXT_SIZE 40
+// Everything is in the middle of a box. These are the distances from the top of it.
+#define DETAIL_TOP      38
+#define CONTENT_TOP     78
+#define CODE_BUTTON_TOP (CONTENT_TOP + CODE_BOX_HEIGHT + 30)
+#define BUTTONS_MAX     3
 // How long the buttons of the viewer stay after the mouse moved.
 #define BUTTON_SECONDS  2
 #define DESKTOP_STOPPED "The desktop stopped sharing."
@@ -38,32 +36,11 @@ static bool is_picking(const StreamScreen *screen)
 
 StreamScreenMode stream_screen_mode(const StreamScreen *screen, const ConnectorStatus *status)
 {
-    if (status->sharing.state == STREAM_REQUEST_SHOWING_CODE || is_typing(status->viewing.state)) {
-        return STREAM_SCREEN_CODES;
-    }
-    if (is_picking(screen)) {
+    if (is_picking(screen) && !is_typing(status->viewing.state)) {
         return STREAM_SCREEN_MONITORS;
     }
     bool viewing = status->viewing.state == STREAM_REQUEST_APPROVED && !screen->hidden;
-    return viewing ? STREAM_SCREEN_VIEWER : STREAM_SCREEN_BAR;
-}
-
-static Button button_left_of(const Button *right, const char *text)
-{
-    Button button = button_make(0, (int)right->box.y, text);
-    button.box.x = right->box.x - GAP - button.box.width;
-    return button;
-}
-
-static Button button_right_of(const Button *left, const char *text)
-{
-    return button_make((int)(left->box.x + left->box.width) + GAP, (int)left->box.y, text);
-}
-
-// Tells whether our user is choosing a monitor, waiting for the other user, or sharing.
-static bool is_sharing(const StreamScreen *screen, const ConnectorStatus *status)
-{
-    return screen->screen != NULL || stream_request_is_open(status->sharing.state);
+    return viewing ? STREAM_SCREEN_VIEWER : STREAM_SCREEN_PAGE;
 }
 
 // Only one device shares at a time.
@@ -73,18 +50,122 @@ static bool can_share(const ConnectorStatus *status)
            !stream_request_is_open(status->viewing.state);
 }
 
-static Button share_button(const StreamScreen *screen, const ConnectorStatus *status)
+typedef enum {
+    ACTION_NONE,
+    ACTION_SHARE,
+    ACTION_STOP_SHARING,
+    ACTION_TRY_CODE,
+    ACTION_STOP_VIEWING,
+    ACTION_OPEN_VIEWER,
+} Action;
+
+// What the page shows in one situation.
+typedef struct {
+    const char *headline; // With %s for the name of the other device.
+    const char *no_name;  // Instead of a name that is too long.
+    const char *detail;
+    const Code *code; // How long the code still works. NULL if nobody must type one.
+    struct {
+        const char *text;
+        ButtonLook look;
+        Action action;
+    } buttons[BUTTONS_MAX]; // From left to right. The last ones may be empty.
+} Content;
+
+static Content content_for(const StreamScreen *screen, const ConnectorStatus *status)
 {
-    Button disconnect = header_disconnect_button();
-    bool sharing = is_sharing(screen, status);
-    Button button = button_right_of(&disconnect, sharing ? "Stop sharing" : "Share screen");
-    return button_with_look(button, sharing ? BUTTON_SCREEN : BUTTON_PLAIN);
+    const StreamStatus *sharing = &status->sharing;
+    const StreamStatus *viewing = &status->viewing;
+    if (is_typing(viewing->state)) {
+        const char *detail = viewing->wrong_code ? "That code is wrong. Try again."
+                                                 : "Type the code it shows.";
+        bool checking = viewing->state == STREAM_REQUEST_CHECKING;
+        return (Content){"%s wants to share its screen",
+                         "The other device",
+                         checking ? "Checking the code" : detail,
+                         checking ? NULL : &viewing->code,
+                         {{"View", BUTTON_MAIN, ACTION_TRY_CODE},
+                          {"Reject", BUTTON_PLAIN, ACTION_STOP_VIEWING}}};
+    }
+    if (viewing->state == STREAM_REQUEST_APPROVED) {
+        return (Content){"%s is sharing its screen",
+                         "The other device",
+                         "You can share yours when it stops",
+                         NULL,
+                         {{"Share screen", BUTTON_PLAIN, ACTION_SHARE},
+                          {"Stop", BUTTON_PLAIN, ACTION_STOP_VIEWING},
+                          {"Open viewer", BUTTON_SCREEN, ACTION_OPEN_VIEWER}}};
+    }
+    if (sharing->state == STREAM_REQUEST_SHOWING_CODE) {
+        return (Content){"Type this code on %s",
+                         "the other device",
+                         "It can then watch your screen.",
+                         &sharing->code,
+                         {{"Cancel", BUTTON_PLAIN, ACTION_STOP_SHARING}}};
+    }
+    if (sharing->state == STREAM_REQUEST_APPROVED) {
+        return (Content){"%s is watching your screen",
+                         "The other device",
+                         "Both of you can stop it at any time",
+                         NULL,
+                         {{"Stop sharing", BUTTON_SCREEN, ACTION_STOP_SHARING}}};
+    }
+    if (screen->screen != NULL) {
+        return (Content){"Choose a monitor",
+                         "",
+                         "Your desktop asks you in a dialog",
+                         NULL,
+                         {{"Cancel", BUTTON_PLAIN, ACTION_STOP_SHARING}}};
+    }
+    return (Content){"Share your screen",
+                     "",
+                     "The other device can watch it, not control it",
+                     NULL,
+                     {{"Share screen", BUTTON_MAIN, ACTION_SHARE}}};
 }
 
-static Button open_button(void)
+static Rectangle page_box(void)
 {
-    Button disconnect = header_disconnect_button();
-    return button_with_look(button_left_of(&disconnect, "Open viewer"), BUTTON_SCREEN);
+    Rectangle area = page_area();
+    return (Rectangle){area.x, HEADER_BOTTOM, area.width,
+                       (float)(GetScreenHeight() - MARGIN - HEADER_BOTTOM)};
+}
+
+static int button_top(const Content *content)
+{
+    return content->code != NULL ? CODE_BUTTON_TOP : CONTENT_TOP;
+}
+
+static int content_top(const Content *content)
+{
+    Rectangle box = page_box();
+    return (int)(box.y + (box.height - (float)(button_top(content) + BUTTON_HEIGHT)) / 2);
+}
+
+// Makes one of the buttons. All of them together are in the middle.
+static Button content_button(const Content *content, int place)
+{
+    int y = content_top(content) + button_top(content);
+    float left = 0;
+    float width = -GAP;
+    for (int i = 0; i < BUTTONS_MAX && content->buttons[i].text != NULL; i++) {
+        if (i == place) {
+            left = width + GAP;
+        }
+        width += GAP + button_make(0, y, content->buttons[i].text).box.width;
+    }
+    int x = page_center() + (int)(left - width / 2);
+    return button_with_look(button_make(x, y, content->buttons[place].text),
+                            content->buttons[place].look);
+}
+
+static bool is_enabled(const StreamScreen *screen, const ConnectorStatus *status, Action action)
+{
+    if (action == ACTION_TRY_CODE) {
+        return status->viewing.state == STREAM_REQUEST_ASKING &&
+               strlen(screen->digits) == CODE_LENGTH;
+    }
+    return action != ACTION_SHARE || can_share(status);
 }
 
 static Button back_button(void)
@@ -98,40 +179,10 @@ static Button stop_button(void)
     return button_make((int)(back.box.x + back.box.width) + GAP, MARGIN, "Stop");
 }
 
-// Our code is on the left, the field for the other one on the right.
-static Rectangle panel_box(bool right)
-{
-    Rectangle area = page_area();
-    float width = (area.width - 2 * GAP) / 2;
-    float x = right ? area.x + width + 2 * GAP : area.x;
-    return (Rectangle){x, PANEL_TOP, width, PANEL_HEIGHT};
-}
-
-static int code_top(void)
-{
-    return PANEL_TOP + 3 * GAP + 2 * TEXT_SIZE;
-}
-
-// At the bottom of a panel: "Cancel" or "Reject".
-static Button end_button(bool right)
-{
-    return button_make((int)panel_box(right).x + GAP,
-                       PANEL_TOP + PANEL_HEIGHT - GAP - BUTTON_HEIGHT, right ? "Reject" : "Cancel");
-}
-
-static Button view_button(void)
-{
-    int x = (int)panel_box(true).x + GAP + FIELD_WIDTH + GAP;
-    int y = code_top() + (FIELD_HEIGHT - BUTTON_HEIGHT) / 2;
-    return button_with_look(button_make(x, y, "View"), BUTTON_MAIN);
-}
-
 // Tells our user what happened to the stream in one direction. NULL if there is nothing to say.
 static const char *notice_for(StreamRequestState state, bool sharing)
 {
     switch (state) {
-    case STREAM_REQUEST_APPROVED:
-        return sharing ? "You are sharing your screen." : NULL;
     case STREAM_REQUEST_REJECTED:
         return sharing ? "The other user said no." : NULL;
     case STREAM_REQUEST_STOPPED:
@@ -158,8 +209,7 @@ static void start_sharing(StreamScreen *screen)
 {
     screen->screen = screen_open();
     screen->monitor = 0;
-    screen->notice = screen->screen != NULL ? "Choose a monitor in the dialog."
-                                            : "Your desktop cannot share the screen.";
+    screen->notice = screen->screen != NULL ? NULL : "Your desktop cannot share the screen.";
 }
 
 static void stop_sharing(StreamScreen *screen, ConnectorThread *thread)
@@ -243,8 +293,26 @@ static void take_pictures(StreamScreen *screen, ConnectorThread *thread)
     video_picture_free(&newest);
 }
 
-static void update_codes(StreamScreen *screen, const ConnectorStatus *status,
-                         ConnectorThread *thread)
+// Tells what our user wants to do now.
+static Action find_action(const StreamScreen *screen, const ConnectorStatus *status)
+{
+    if ((IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) &&
+        is_enabled(screen, status, ACTION_TRY_CODE)) {
+        return ACTION_TRY_CODE;
+    }
+    Content content = content_for(screen, status);
+    for (int i = 0; i < BUTTONS_MAX && content.buttons[i].text != NULL; i++) {
+        Button button = content_button(&content, i);
+        Action action = content.buttons[i].action;
+        if (button_clicked(&button) && is_enabled(screen, status, action)) {
+            return action;
+        }
+    }
+    return ACTION_NONE;
+}
+
+static void update_page(StreamScreen *screen, const ConnectorStatus *status,
+                        ConnectorThread *thread)
 {
     // Always there, so that a device that asks again and again cannot hold our user here.
     Button disconnect = header_disconnect_button();
@@ -252,23 +320,28 @@ static void update_codes(StreamScreen *screen, const ConnectorStatus *status,
         connector_thread_end(thread);
         return;
     }
-    Button cancel = end_button(false);
-    if (status->sharing.state == STREAM_REQUEST_SHOWING_CODE && button_clicked(&cancel)) {
+    if (status->viewing.state == STREAM_REQUEST_ASKING) {
+        text_field_edit(screen->digits, sizeof screen->digits, "0123456789");
+    }
+    switch (find_action(screen, status)) {
+    case ACTION_NONE:
+        break;
+    case ACTION_SHARE:
+        start_sharing(screen);
+        break;
+    case ACTION_STOP_SHARING:
         stop_sharing(screen, thread);
-    }
-    Button reject = end_button(true);
-    if (is_typing(status->viewing.state) && button_clicked(&reject)) {
-        connector_thread_end_viewing(thread);
-    }
-    if (status->viewing.state != STREAM_REQUEST_ASKING) {
-        return;
-    }
-    text_field_edit(screen->digits, sizeof screen->digits, "0123456789");
-    Button view = view_button();
-    bool enter = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
-    if (strlen(screen->digits) == CODE_LENGTH && (enter || button_clicked(&view))) {
+        break;
+    case ACTION_TRY_CODE:
         connector_thread_try_stream_code(thread, screen->digits);
         screen->digits[0] = '\0';
+        break;
+    case ACTION_STOP_VIEWING:
+        connector_thread_end_viewing(thread);
+        break;
+    case ACTION_OPEN_VIEWER:
+        screen->hidden = false;
+        break;
     }
 }
 
@@ -303,104 +376,45 @@ static void update_viewer(StreamScreen *screen, ConnectorThread *thread)
     }
 }
 
-// True if the click was for one of the buttons above the files.
-static bool update_bar(StreamScreen *screen, const ConnectorStatus *status, ConnectorThread *thread)
-{
-    Button share = share_button(screen, status);
-    if (screen_is_supported() && button_clicked(&share)) {
-        if (screen->screen != NULL) {
-            stop_sharing(screen, thread);
-        } else if (can_share(status)) {
-            start_sharing(screen);
-        }
-        return true;
-    }
-    Button open = open_button();
-    if (status->viewing.state == STREAM_REQUEST_APPROVED && button_clicked(&open)) {
-        screen->hidden = false;
-        return true;
-    }
-    return false;
-}
-
-bool stream_screen_update(StreamScreen *screen, const ConnectorStatus *status,
+void stream_screen_update(StreamScreen *screen, const ConnectorStatus *status,
                           ConnectorThread *thread, bool open)
 {
     notice_changes(screen, status);
     update_screen_choice(screen, status, thread);
     take_pictures(screen, thread);
     StreamScreenMode mode = stream_screen_mode(screen, status);
-    if (!open && mode != STREAM_SCREEN_VIEWER) {
-        return true;
-    }
-    switch (mode) {
-    case STREAM_SCREEN_CODES:
-        update_codes(screen, status, thread);
-        return true;
-    case STREAM_SCREEN_MONITORS:
-        update_monitors(screen, thread);
-        return true;
-    case STREAM_SCREEN_VIEWER:
+    if (mode == STREAM_SCREEN_VIEWER) {
         update_viewer(screen, thread);
-        return true;
-    default:
-        return update_bar(screen, status, thread);
+    } else if (open && mode == STREAM_SCREEN_MONITORS) {
+        update_monitors(screen, thread);
+    } else if (open) {
+        update_page(screen, status, thread);
     }
 }
 
-void stream_screen_draw_bar(const StreamScreen *screen, const ConnectorStatus *status)
+void stream_screen_draw(const StreamScreen *screen, const ConnectorStatus *status, int64_t now_ms)
 {
-    if (screen_is_supported()) {
-        Button share = share_button(screen, status);
-        button_draw(&share, is_sharing(screen, status) || can_share(status));
-    }
-    if (status->viewing.state == STREAM_REQUEST_APPROVED) {
-        Button open = open_button();
-        button_draw(&open, true);
-    }
-    if (screen->notice != NULL) {
-        Rectangle area = page_area();
-        text_draw_centered(screen->notice, (int)(area.x + area.width / 2),
-                           GetScreenHeight() - NOTICE_BOTTOM, TEXT_SIZE, COLOR_TEXT);
-    }
-}
+    box_fill(page_box(), BOX_RADIUS, COLOR_BOX);
+    Content content = content_for(screen, status);
+    int top = content_top(&content);
+    page_draw_headline(content.headline, status->other.name, content.no_name, top);
 
-static void draw_panel(bool right, const char *heading, const char *text, Color color)
-{
-    Rectangle box = panel_box(right);
-    int x = (int)box.x + GAP;
-    box_fill(box, BOX_RADIUS, COLOR_BOX);
-    text_draw_bold(heading, x, PANEL_TOP + GAP, TEXT_SIZE, COLOR_TEXT);
-    text_draw(text, x, PANEL_TOP + 2 * GAP + TEXT_SIZE, TEXT_SIZE, color);
-    Button end = end_button(right);
-    button_draw(&end, true);
-}
-
-void stream_screen_draw_codes(const StreamScreen *screen, const ConnectorStatus *status,
-                              int64_t now_ms)
-{
-    const StreamStatus *sharing = &status->sharing;
-    const StreamStatus *viewing = &status->viewing;
-    if (sharing->state == STREAM_REQUEST_SHOWING_CODE) {
-        draw_panel(false, "Share your screen",
-                   TextFormat("Type it on the other device: %d s",
-                              code_seconds_left(&sharing->code, now_ms)),
-                   COLOR_QUIET);
-        code_draw(&sharing->code, (int)panel_box(false).x + GAP, code_top(), CODE_SIZE);
+    bool typing = is_typing(status->viewing.state);
+    const char *detail = content.detail;
+    Color color = typing && status->viewing.wrong_code ? COLOR_ERROR : COLOR_QUIET;
+    if (content.code != NULL) {
+        detail = TextFormat("%s %d seconds left", detail, code_seconds_left(content.code, now_ms));
+        code_draw_boxes(typing ? screen->digits : content.code->digits, page_center(),
+                        top + CONTENT_TOP);
+    } else if (screen->notice != NULL && can_share(status) && screen->screen == NULL) {
+        detail = screen->notice;
+        color = COLOR_TEXT;
     }
-    if (viewing->state == STREAM_REQUEST_CHECKING) {
-        draw_panel(true, "View the other screen", "Checking the code.", COLOR_QUIET);
-    } else if (viewing->state == STREAM_REQUEST_ASKING) {
-        draw_panel(true, "View the other screen",
-                   TextFormat("%s %d s",
-                              viewing->wrong_code ? "Wrong code. Try again:" : "Type its code:",
-                              code_seconds_left(&viewing->code, now_ms)),
-                   viewing->wrong_code ? COLOR_ERROR : COLOR_QUIET);
-        text_field_draw(
-            (Rectangle){panel_box(true).x + GAP, (float)code_top(), FIELD_WIDTH, FIELD_HEIGHT},
-            screen->digits, FIELD_TEXT_SIZE);
-        Button view = view_button();
-        button_draw(&view, strlen(screen->digits) == CODE_LENGTH);
+    text_draw_centered(detail, page_center(), top + DETAIL_TOP, TEXT_SIZE, color);
+
+    for (int i = 0; i < BUTTONS_MAX && content.buttons[i].text != NULL; i++) {
+        Button button = content_button(&content, i);
+        button_draw(&button, is_enabled(screen, status, content.buttons[i].action));
     }
 }
 

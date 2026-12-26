@@ -195,11 +195,6 @@ static bool listen_to_portal(Screen *screen)
                                      screen) >= 0;
 }
 
-bool screen_is_supported(void)
-{
-    return true;
-}
-
 Screen *screen_open(void)
 {
     Screen *screen = calloc(1, sizeof *screen);

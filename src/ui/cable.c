@@ -7,7 +7,6 @@
 #define PLUG_RADIUS    6
 #define SOCKET_RADIUS  11
 
-#define COLOR_EDGE   (Color){176, 122, 18, 255}
 #define COLOR_SOCKET (Color){15, 20, 36, 255}
 
 // How a hanging cable bends. Across is a part of the distance, and down is in pixels.
@@ -23,19 +22,27 @@
 #define BEND_START 0.18F
 #define BEND_END   0.32F
 
-static void draw_plug(Vector2 center)
+typedef struct {
+    Color color;
+    Color edge;
+} Look;
+
+static const Look CONNECTION = {COLOR_ACCENT, {176, 122, 18, 255}};
+static const Look SCREEN = {COLOR_SCREEN, {63, 143, 103, 255}};
+
+static void draw_plug(Vector2 center, Color color)
 {
     DrawCircleV(center, SOCKET_RADIUS, COLOR_SOCKET);
-    DrawCircleV(center, PLUG_RADIUS, COLOR_ACCENT);
+    DrawCircleV(center, PLUG_RADIUS, color);
 }
 
 // Draws the line and then the plugs over its ends.
-static void draw_line(const Vector2 *points, int count)
+static void draw_line(const Vector2 *points, int count, const Look *look)
 {
-    DrawSplineBezierCubic(points, count, EDGE_THICKNESS, COLOR_EDGE);
-    DrawSplineBezierCubic(points, count, THICKNESS, COLOR_ACCENT);
-    draw_plug(points[0]);
-    draw_plug(points[count - 1]);
+    DrawSplineBezierCubic(points, count, EDGE_THICKNESS, look->edge);
+    DrawSplineBezierCubic(points, count, THICKNESS, look->color);
+    draw_plug(points[0], look->color);
+    draw_plug(points[count - 1], look->color);
 }
 
 void cable_draw(Vector2 from, Vector2 to)
@@ -49,10 +56,10 @@ void cable_draw(Vector2 from, Vector2 to)
         from, {from.x + START_ACROSS * across, from.y}, fall, low,
         rise, {from.x + END_ACROSS * across, to.y},     to,
     };
-    draw_line(points, sizeof points / sizeof points[0]);
+    draw_line(points, sizeof points / sizeof points[0], &CONNECTION);
 }
 
-void cable_draw_tight(Vector2 from, Vector2 to)
+static void draw_tight(Vector2 from, Vector2 to, const Look *look)
 {
     float across = to.x - from.x;
     float bottom = from.y + TIGHT_DOWN;
@@ -65,14 +72,24 @@ void cable_draw_tight(Vector2 from, Vector2 to)
         {to.x - BEND_START * across, to.y},
         to,
     };
-    draw_line(points, sizeof points / sizeof points[0]);
+    draw_line(points, sizeof points / sizeof points[0], look);
+}
+
+void cable_draw_tight(Vector2 from, Vector2 to)
+{
+    draw_tight(from, to, &CONNECTION);
+}
+
+void cable_draw_screen(Vector2 from, Vector2 to)
+{
+    draw_tight(from, to, &SCREEN);
 }
 
 void cable_draw_loose(Vector2 from, Vector2 end)
 {
     float middle = (from.x + end.x) / 2;
     const Vector2 points[] = {from, {middle, from.y}, {middle, end.y}, end};
-    draw_line(points, sizeof points / sizeof points[0]);
+    draw_line(points, sizeof points / sizeof points[0], &CONNECTION);
 }
 
 void cable_draw_socket(Vector2 center)

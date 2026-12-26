@@ -6,6 +6,7 @@
 typedef enum {
     PAGE_DEVICES,
     PAGE_FILES,
+    PAGE_SCREEN,
     PAGE_COUNT,
 } Page;
 

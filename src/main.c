@@ -80,8 +80,9 @@ static Column make_column(const App *app)
     bool connected = status->state == CONNECTOR_CONNECTED;
     Column column = {.selected = connected ? app->page : PAGE_DEVICES, .connected = connected};
     column.waiting[PAGE_FILES] = connected && app->page != PAGE_FILES &&
-                                 (status->receiving.state == FILE_REQUEST_ASKING ||
-                                  status->viewing.state == STREAM_REQUEST_ASKING);
+                                 status->receiving.state == FILE_REQUEST_ASKING;
+    column.waiting[PAGE_SCREEN] = connected && app->page != PAGE_SCREEN &&
+                                  status->viewing.state == STREAM_REQUEST_ASKING;
     return column;
 }
 
@@ -95,7 +96,8 @@ static DeviceList connected_devices(const App *app)
 
 static void update_connected(App *app)
 {
-    if (!is_viewing(app)) {
+    bool viewing = is_viewing(app);
+    if (!viewing) {
         Column column = make_column(app);
         Page page = column_update(&column);
         if (page != app->page) {
@@ -103,11 +105,14 @@ static void update_connected(App *app)
             return; // The click was only for the column.
         }
     }
-    bool files_open = app->page == PAGE_FILES;
-    if (!stream_screen_update(&app->stream_screen, &app->status, app->connector, files_open)) {
-        file_screen_update(&app->file_screen, &app->status, app->connector);
+    stream_screen_update(&app->stream_screen, &app->status, app->connector,
+                         app->page == PAGE_SCREEN);
+    if (viewing) {
+        return; // It covers the page.
     }
-    if (!files_open && !is_viewing(app)) {
+    if (app->page == PAGE_FILES) {
+        file_screen_update(&app->file_screen, &app->status, app->connector);
+    } else if (app->page == PAGE_DEVICES) {
         DeviceList devices = connected_devices(app);
         if (device_screen_update_connected(&app->device_screen, &devices)) {
             connector_thread_end(app->connector);
@@ -162,19 +167,21 @@ static void draw_connected(const App *app)
         device_screen_draw(&app->device_screen, &devices, app->name, true);
         return;
     }
-    StreamScreenMode mode = stream_screen_mode(&app->stream_screen, &app->status);
-    if (mode == STREAM_SCREEN_MONITORS) {
+    bool screen_open = app->page == PAGE_SCREEN;
+    if (screen_open &&
+        stream_screen_mode(&app->stream_screen, &app->status) == STREAM_SCREEN_MONITORS) {
         draw_title();
         stream_screen_draw_monitors(&app->stream_screen);
         return;
     }
+    bool shared = app->status.sharing.state == STREAM_REQUEST_APPROVED ||
+                  app->status.viewing.state == STREAM_REQUEST_APPROVED;
     header_draw_joined(&(HeaderSide){"This computer", app->name},
-                       &(HeaderSide){"Connected", app->status.other.name});
-    if (mode == STREAM_SCREEN_CODES) {
-        stream_screen_draw_codes(&app->stream_screen, &app->status, clock_now_ms());
+                       &(HeaderSide){"Connected", app->status.other.name}, shared);
+    if (screen_open) {
+        stream_screen_draw(&app->stream_screen, &app->status, clock_now_ms());
     } else {
         file_screen_draw(&app->file_screen, &app->status, clock_now_ms());
-        stream_screen_draw_bar(&app->stream_screen, &app->status);
     }
 }
 

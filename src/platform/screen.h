@@ -37,9 +37,6 @@ typedef struct {
 
 typedef struct Screen Screen;
 
-// Tells whether this system can share its screen.
-bool screen_is_supported(void);
-
 // Opens the dialog, or finds the monitors, without waiting for the user. NULL if that is not
 // possible.
 Screen *screen_open(void);

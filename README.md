@@ -57,11 +57,11 @@ device is missing, type its IP address and press Enter to connect. If that fails
 To send files, drop them on the window of a connected device and click Send. Type the new
 code on the other device. The files arrive in its Downloads folder and never replace others.
 
-To share your screen, click Share screen and type the code on the other device. On Linux, you
-first choose a monitor in the dialog of your desktop. On Windows, Patchcord asks if there are
+To share your screen, open Screen on the left, click Share screen and type the code on the
+other device, also under Screen. On Linux, you first choose a monitor in the dialog of your desktop. On Windows, Patchcord asks if there are
 several monitors. Windows may draw a yellow border around the shared one, and needs Windows 10
 version 1903 or newer. In the viewer, move the mouse to get the buttons. Back, or Escape,
-returns to the files while the stream goes on.
+leaves it while the stream goes on.
 
 A code works for 60 seconds and allows 3 tries. To change that, set
 `PATCHCORD_CODE_TTL_SECONDS` (10 to 600) or `PATCHCORD_CODE_MAX_ATTEMPTS` (1 to 10) on the

@@ -11,11 +11,6 @@ struct Screen {
     ScreenSource source;
 };
 
-bool screen_is_supported(void)
-{
-    return true;
-}
-
 // Windows calls this for each monitor. The main one goes to the top of the list.
 static BOOL CALLBACK add_monitor(HMONITOR handle, HDC context, RECT *box, LPARAM data)
 {
