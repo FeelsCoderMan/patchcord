@@ -123,7 +123,7 @@ TESTS := $(patsubst tests/%.c,$(TEST_DIR)/%$(EXE),$(wildcard tests/test_*.c))
 # Finds memory errors and undefined behaviour while the tests run.
 SANITIZE_FLAGS := -fsanitize=address,undefined -fno-sanitize-recover=all
 
-.PHONY: build run test package sanitize lint format clean clean-all
+.PHONY: build run test install package sanitize lint format clean clean-all
 
 build: $(APP)
 
@@ -135,6 +135,17 @@ test: $(TESTS)
 	@cd $(TEST_DIR) && for test in $(notdir $(TESTS)); do \
 		$(RUNNER) ./$$test || exit 1; echo "passed: $$test"; \
 	done
+
+# Where make install puts the app: for one user without sudo, or for all with PREFIX=/usr/local.
+PREFIX ?= $(HOME)/.local
+
+install: build
+ifneq ($(TARGET),linux)
+	$(error make install works only on Linux)
+endif
+	install -D $(APP) $(PREFIX)/bin/patchcord
+	install -Dm644 assets/patchcord.desktop $(PREFIX)/share/applications/patchcord.desktop
+	install -Dm644 assets/patchcord.png $(PREFIX)/share/icons/hicolor/256x256/apps/patchcord.png
 
 # The folder that people download: the app and the licenses of everything in it.
 package: build
