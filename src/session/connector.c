@@ -283,7 +283,8 @@ static bool update_file_status(FileStatus *status, const FileRequest *request, b
 {
     if (status->state == request->state && status->number == request->number &&
         status->wrong_code == request->wrong_code &&
-        (!show_progress || status->moved == request->transfer.moved)) {
+        (!show_progress ||
+         (status->moved == request->transfer.moved && status->done == request->transfer.index))) {
         return false;
     }
     *status = (FileStatus){
@@ -294,7 +295,10 @@ static bool update_file_status(FileStatus *status, const FileRequest *request, b
         .count = request->batch.count,
         .total_size = file_batch_total(&request->batch),
         .moved = request->transfer.moved,
+        .skipped = request->transfer.skipped,
+        .done = request->transfer.index,
         .failed = request->transfer.failed,
+        .failed_files = request->transfer.failed_files,
     };
     if (request->state == FILE_REQUEST_SHOWING_CODE) {
         status->code = request->code;

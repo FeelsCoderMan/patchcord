@@ -1,8 +1,15 @@
 // The page for files: those to send on the left, those to receive on the right.
 #pragma once
 
+#include "app/time_left.h"
 #include "platform/file_dialog.h"
 #include "session/connector_thread.h"
+
+// Measures one direction.
+typedef struct {
+    TimeLeft time;
+    unsigned char number; // Of the request that it belongs to.
+} TransferTime;
 
 // Start with everything set to 0.
 typedef struct {
@@ -14,6 +21,8 @@ typedef struct {
     bool changed;       // The chosen files are not those of the last request.
     size_t chosen_row;  // The files at the top of both lists.
     size_t offered_row;
+    TransferTime sending_time;
+    TransferTime receiving_time;
     char digits[CODE_LENGTH + 1]; // The code that the user is typing.
 } FileScreen;
 

@@ -45,8 +45,11 @@ typedef struct {
     bool wrong_code;
     size_t count;
     uint64_t total_size;
-    uint64_t moved; // How many bytes of it are done in FILE_REQUEST_APPROVED.
-    size_t failed;  // How many files are missing in FILE_REQUEST_DONE.
+    uint64_t moved;   // How many bytes of it are done in FILE_REQUEST_APPROVED.
+    uint64_t skipped; // The part of them that did not really move.
+    size_t done;      // How many files are done, also those that failed.
+    size_t failed;    // How many files are missing in FILE_REQUEST_DONE.
+    FailedFiles failed_files;
 } FileStatus;
 
 // What the UI shows about the stream in one direction.

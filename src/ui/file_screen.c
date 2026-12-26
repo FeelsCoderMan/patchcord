@@ -5,6 +5,7 @@
 #include "file_list.h"
 #include "header.h"
 #include "page.h"
+#include "platform/clock.h"
 #include "platform/path.h"
 #include "style.h"
 #include "text.h"
@@ -23,6 +24,9 @@
 #define BAR_HEIGHT     12
 #define BAR_RADIUS     (BAR_HEIGHT / 2.0F)
 #define PERCENT        100
+#define MINUTE         60 // In seconds.
+#define HOUR           (60 * MINUTE)
+#define SECONDS_STEP   5 // Shorter steps would only be a guess.
 #define CHOOSE_FILES   "Choose files"
 
 // Where everything is in one half of the page.
@@ -272,8 +276,20 @@ static void update_receiving(FileScreen *screen, const ConnectorStatus *status,
     }
 }
 
+static void measure(TransferTime *transfer, const FileStatus *files)
+{
+    if (files->state != FILE_REQUEST_APPROVED || files->number != transfer->number) {
+        *transfer = (TransferTime){.number = files->number};
+    }
+    if (files->state == FILE_REQUEST_APPROVED) {
+        time_left_update(&transfer->time, files->moved - files->skipped, clock_now_ms());
+    }
+}
+
 void file_screen_update(FileScreen *screen, const ConnectorStatus *status, ConnectorThread *thread)
 {
+    measure(&screen->sending_time, &status->sending);
+    measure(&screen->receiving_time, &status->receiving);
     update_sending(screen, status, thread);
     update_receiving(screen, status, thread);
     Button disconnect = header_disconnect_button();
@@ -348,11 +364,34 @@ static float part_done(const FileStatus *files)
     return files->total_size == 0 ? 1 : (float)((double)files->moved / (double)files->total_size);
 }
 
-// Tells how far it is: "45% of 1.5 GB".
-static const char *progress(const FileStatus *files)
+static const char *time_text(int seconds)
+{
+    if (seconds <= SECONDS_STEP) {
+        return "a few seconds left";
+    }
+    int rounded = (seconds + SECONDS_STEP - 1) / SECONDS_STEP * SECONDS_STEP;
+    if (rounded < MINUTE) {
+        return TextFormat("about %d seconds left", rounded);
+    }
+    if (seconds >= 2 * HOUR) {
+        return TextFormat("about %d hours left", (seconds + HOUR / 2) / HOUR);
+    }
+    int minutes = (seconds + MINUTE - 1) / MINUTE;
+    return TextFormat("about %d minute%s left", minutes, minutes == 1 ? "" : "s");
+}
+
+// Tells how far it is: "45% of 1.5 GB, about 20 seconds left".
+static const char *progress(const FileStatus *files, const TransferTime *transfer, int width)
 {
     SizeText total = size_to_text(files->total_size);
-    return TextFormat("%d%% of %s", (int)(part_done(files) * PERCENT), total.text);
+    int percent = (int)(part_done(files) * PERCENT);
+    int seconds = time_left_seconds(&transfer->time, files->total_size - files->moved);
+    if (seconds == TIME_LEFT_UNKNOWN) {
+        return TextFormat("%d%% of %s", percent, total.text);
+    }
+    const char *time = time_text(seconds);
+    return fitting(TextFormat("%d%% of %s, %s", percent, total.text, time),
+                   TextFormat("%d%%, %s", percent, time), width);
 }
 
 static void draw_bar(const Panel *panel, const FileStatus *files)
@@ -392,7 +431,7 @@ static Words sending_words(const FileScreen *screen, const ConnectorStatus *stat
             TextFormat("Type it there. %d seconds left", seconds), width);
     } else if (files->state == FILE_REQUEST_APPROVED) {
         words.heading = TextFormat("Sending %zu %s", count, files_word(count));
-        words.text = progress(files);
+        words.text = progress(files, &screen->sending_time, width);
     } else if (screen->no_dialog) {
         words.text = fitting("The dialog did not open. Drop files instead",
                              "No dialog. Drop files instead", width);
@@ -435,7 +474,8 @@ static void draw_sending(const FileScreen *screen, const ConnectorStatus *status
         draw_drop_zone(screen, &panel);
         return;
     }
-    file_list_draw(screen->chosen_row, &screen->chosen, panel.list);
+    file_list_draw(screen->chosen_row, &screen->chosen, panel.list,
+                   is_same_batch(screen, files) ? files : NULL, "Sent");
     if (files->state == FILE_REQUEST_SHOWING_CODE) {
         code_draw(&files->code, panel.x, panel.content_y, CODE_SIZE);
     } else if (files->state == FILE_REQUEST_APPROVED) {
@@ -486,7 +526,8 @@ static Words receiving_words(const FileScreen *screen, const ConnectorStatus *st
         return words;
     }
     case FILE_REQUEST_APPROVED:
-        return (Words){TextFormat("Receiving %zu %s", count, word), progress(files), false};
+        return (Words){TextFormat("Receiving %zu %s", count, word),
+                       progress(files, &screen->receiving_time, width), false};
     case FILE_REQUEST_DONE:
         return (Words){result(files, "received"), why, files->failed > 0};
     default:
@@ -509,7 +550,7 @@ static void draw_receiving(const FileScreen *screen, const ConnectorStatus *stat
     Words words = receiving_words(screen, status, panel.width, now_ms);
     draw_panel(&panel, &words);
     if (shows_offer(files->state)) {
-        file_list_draw(screen->offered_row, &screen->offered, panel.list);
+        file_list_draw(screen->offered_row, &screen->offered, panel.list, files, "Received");
     }
     if (files->state == FILE_REQUEST_ASKING) {
         code_draw_small_boxes(screen->digits, panel.x, panel.content_y);

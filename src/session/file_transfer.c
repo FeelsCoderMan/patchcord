@@ -17,15 +17,28 @@ bool file_transfer_is_message(const ChannelMessage *message)
 // Closes the file and goes on with the next one.
 static void go_on(FileTransfer *transfer, bool failed)
 {
+    FailedFiles *files = &transfer->failed_files;
+    if (failed) {
+        transfer->failed++;
+        if (files->count < FAILED_FILES_MAX) {
+            files->places[files->count++] = transfer->index;
+        }
+    }
     transfer->open = false;
-    transfer->failed += failed ? 1 : 0;
     transfer->index++;
+}
+
+// Counts bytes that will not come.
+static void skip_bytes(FileTransfer *transfer, uint64_t size)
+{
+    transfer->moved += size;
+    transfer->skipped += size;
 }
 
 // Tells the other device that the file cannot be read, and goes on.
 static void skip(FileTransfer *transfer, const FileEntry *file)
 {
-    transfer->moved += transfer->open ? transfer->reader.left : file->size;
+    skip_bytes(transfer, transfer->open ? transfer->reader.left : file->size);
     if (transfer->open) {
         file_reader_close(&transfer->reader);
     }
@@ -112,7 +125,7 @@ FileTransferResult file_transfer_receive(FileTransfer *transfer, const FileBatch
     }
     if (message->kind == MESSAGE_FILE_SKIPPED) {
         uint64_t size = batch->files[transfer->index].size;
-        transfer->moved += transfer->open ? transfer->saver.left : size;
+        skip_bytes(transfer, transfer->open ? transfer->saver.left : size);
         if (transfer->open) {
             file_saver_cancel(&transfer->saver);
         }

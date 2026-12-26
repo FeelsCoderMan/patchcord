@@ -151,6 +151,12 @@ static void test_both_directions(void)
     CHECK(pair->a.files.sending.transfer.failed == 1);
     CHECK(pair->b.files.receiving.transfer.failed == 1);
     CHECK(pair->b.files.sending.transfer.failed == 0);
+    // Both know which one it is, and that its bytes did not move.
+    const FileTransfer *sent = &pair->a.files.sending.transfer;
+    const FileTransfer *received = &pair->b.files.receiving.transfer;
+    CHECK(sent->failed_files.count == 1 && sent->failed_files.places[0] == 1);
+    CHECK(received->failed_files.count == 1 && received->failed_files.places[0] == 1);
+    CHECK(sent->skipped == 100 && received->skipped == 100);
     check_file("big.bin", BIG_SIZE, 1);
     check_file("empty.txt", 0, 0);
     check_file("small.txt", 5, 2);
@@ -217,6 +223,7 @@ static void test_full_round(void)
     }
     CHECK(file_transfer_send(&transfer, &batch, &pair->a.connection));
     CHECK(transfer.index == batch.count && !transfer.has_message);
+    CHECK(transfer.failed == 256 && transfer.failed_files.count == FAILED_FILES_MAX);
     file_batch_clear(&batch);
     stop_pair(pair);
 }
