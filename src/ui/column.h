@@ -16,10 +16,14 @@ typedef struct {
     Page selected;
     bool connected;           // Without a connection, PAGE_FILES and PAGE_SCREEN are grey.
     bool waiting[PAGE_COUNT]; // Something waits for the user on this page.
+    const char *new_version;  // Empty if there is none.
 } Column;
 
 // Handles the mouse. Returns the page that should be open now.
 Page column_update(const Column *column);
+
+// Tells whether the user clicked the button for the new version.
+bool column_update_clicked(const Column *column);
 
 // Draws it between BeginDrawing and EndDrawing.
 void column_draw(const Column *column);

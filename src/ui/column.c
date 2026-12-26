@@ -2,16 +2,21 @@
 
 #include "app/version.h"
 #include "box.h"
+#include "button.h"
 #include "page.h"
 #include "style.h"
 #include "text.h"
 
-#define SPACE      14
-#define TOP        24
-#define ROW_HEIGHT 44
-#define ROW_STEP   50
-#define PADDING    16
-#define DOT_RADIUS 6
+#define SPACE         14
+#define TOP           24
+#define ROW_HEIGHT    44
+#define ROW_STEP      50
+#define PADDING       16
+#define DOT_RADIUS    6
+// The notice about a new version, above the settings.
+#define NOTICE_HEIGHT 118
+#define NOTICE_LINE   24
+#define NOTICE_BUTTON 58
 
 static const char *const NAMES[PAGE_COUNT] = {
     [PAGE_DEVICES] = "Devices",
@@ -46,6 +51,31 @@ Page column_update(const Column *column)
     return column->selected;
 }
 
+static int notice_y(void)
+{
+    return (int)row_box(PAGE_SETTINGS).y - NOTICE_HEIGHT;
+}
+
+static Button update_button(void)
+{
+    return button_make(SPACE, notice_y() + NOTICE_BUTTON, "Get update");
+}
+
+bool column_update_clicked(const Column *column)
+{
+    Button button = update_button();
+    return column->new_version[0] != '\0' && button_clicked(&button);
+}
+
+static void draw_notice(const char *version)
+{
+    int x = SPACE + PADDING;
+    text_draw("New version", x, notice_y(), TEXT_SIZE, COLOR_TEXT);
+    text_draw(version, x, notice_y() + NOTICE_LINE, TEXT_SIZE, COLOR_QUIET);
+    Button button = update_button();
+    button_draw(&button, true);
+}
+
 static void draw_row(const Column *column, int page)
 {
     Rectangle row = row_box(page);
@@ -76,5 +106,8 @@ void column_draw(const Column *column)
     DrawRectangle(0, 0, COLUMN_WIDTH, GetScreenHeight(), COLOR_BOX);
     for (int page = 0; page < PAGE_COUNT; page++) {
         draw_row(column, page);
+    }
+    if (column->new_version[0] != '\0') {
+        draw_notice(column->new_version);
     }
 }

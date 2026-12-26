@@ -66,6 +66,21 @@ static void test_quality(void)
     check_quality(STREAM_QUALITY_DEFAULT);
 }
 
+static void test_updates(void)
+{
+    Settings settings;
+    path_remove(NAME);
+    settings_load(&settings, FOLDER);
+    CHECK(settings.updates);
+    CHECK(settings_set_updates(&settings, false, FOLDER) && !settings.updates);
+    settings_load(&settings, FOLDER);
+    CHECK(!settings.updates);
+    CHECK(!settings_set_updates(&settings, true, "missing/" FOLDER) && !settings.updates);
+    CHECK(settings_set_updates(&settings, true, FOLDER));
+    settings_load(&settings, FOLDER);
+    CHECK(settings.updates);
+}
+
 static void test_other_content(void)
 {
     write_settings("color=blue\r\nfolder=/a\r\n\r\n");
@@ -109,6 +124,7 @@ int main(void)
     test_save_and_load();
     test_other_content();
     test_quality();
+    test_updates();
     test_check();
     return 0;
 }

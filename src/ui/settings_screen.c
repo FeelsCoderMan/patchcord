@@ -17,6 +17,12 @@
 #define STATE_TOP      140
 #define QUALITY_TOP    (BOX_TOP + BOX_HEIGHT + 16)
 #define QUALITY_HEIGHT 96
+#define UPDATES_TOP    (QUALITY_TOP + QUALITY_HEIGHT + 16)
+#define UPDATES_HEIGHT 96
+// The switch for updates.
+#define SWITCH_WIDTH   52
+#define SWITCH_HEIGHT  28
+#define SWITCH_EDGE    4
 
 #define NOT_SAVED "Patchcord cannot save this setting"
 
@@ -66,6 +72,24 @@ static int menu_y(void)
     return QUALITY_TOP + (QUALITY_HEIGHT - BUTTON_HEIGHT) / 2;
 }
 
+static Rectangle updates_box(void)
+{
+    Rectangle page = page_area();
+    return (Rectangle){page.x, UPDATES_TOP, page.width, UPDATES_HEIGHT};
+}
+
+static Rectangle switch_box(void)
+{
+    return (Rectangle){page_right(SWITCH_WIDTH) - BOX_PADDING,
+                       UPDATES_TOP + (float)(UPDATES_HEIGHT - SWITCH_HEIGHT) / 2, SWITCH_WIDTH,
+                       SWITCH_HEIGHT};
+}
+
+static bool is_switch_hovered(void)
+{
+    return CheckCollisionPointRec(GetMousePosition(), switch_box());
+}
+
 bool settings_screen_update(SettingsScreen *screen, FolderChoice *folder)
 {
     Settings *settings = &folder->settings;
@@ -74,7 +98,7 @@ bool settings_screen_update(SettingsScreen *screen, FolderChoice *folder)
     screen->menu_open = menu.open;
     if (menu.quality != settings->quality) {
         bool saved = settings_set_quality(settings, menu.quality, folder->settings_folder.text);
-        screen->not_saved = !saved;
+        screen->quality_not_saved = !saved;
         return saved;
     }
     if (used) {
@@ -85,6 +109,9 @@ bool settings_screen_update(SettingsScreen *screen, FolderChoice *folder)
         folder_choice_ask(folder, GetWindowHandle());
     } else if (!is_downloads(folder) && button_clicked(&box.downloads)) {
         folder_choice_set(folder, "");
+    } else if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && is_switch_hovered()) {
+        screen->updates_not_saved = !settings_set_updates(settings, !settings->updates,
+                                                          folder->settings_folder.text);
     }
     return false;
 }
@@ -155,15 +182,40 @@ static void draw_quality(const SettingsScreen *screen, StreamQuality quality)
     int y = QUALITY_TOP + BOX_PADDING;
     box_fill(box, BOX_RADIUS, COLOR_BOX);
     text_draw_bold("Stream quality", x, y, TEXT_SIZE, COLOR_TEXT);
-    text_draw(screen->not_saved ? NOT_SAVED : "Screen can change it until Patchcord closes", x,
-              y + LINE_STEP, TEXT_SIZE, screen->not_saved ? COLOR_ERROR : COLOR_QUIET);
+    text_draw(screen->quality_not_saved ? NOT_SAVED : "Screen can change it until Patchcord closes",
+              x, y + LINE_STEP, TEXT_SIZE, screen->quality_not_saved ? COLOR_ERROR : COLOR_QUIET);
     QualityMenu menu = {quality, screen->menu_open};
     quality_menu_draw(&menu, menu_x(), menu_y());
+}
+
+static void draw_switch(bool on)
+{
+    Rectangle box = switch_box();
+    float radius = box.height / 2;
+    box_fill(box, radius, on ? COLOR_ACCENT : COLOR_FILL);
+    if (!on || is_switch_hovered()) {
+        box_outline(box, radius, 1, COLOR_BORDER);
+    }
+    Vector2 knob = {on ? box.x + box.width - radius : box.x + radius, box.y + radius};
+    DrawCircleV(knob, radius - SWITCH_EDGE, on ? COLOR_ON_ACCENT : COLOR_TEXT);
+}
+
+static void draw_updates(const SettingsScreen *screen, bool on)
+{
+    Rectangle box = updates_box();
+    int x = (int)box.x + BOX_PADDING;
+    int y = UPDATES_TOP + BOX_PADDING;
+    box_fill(box, BOX_RADIUS, COLOR_BOX);
+    text_draw_bold("Look for new versions", x, y, TEXT_SIZE, COLOR_TEXT);
+    text_draw(screen->updates_not_saved ? NOT_SAVED : "Asks GitHub each time Patchcord starts", x,
+              y + LINE_STEP, TEXT_SIZE, screen->updates_not_saved ? COLOR_ERROR : COLOR_QUIET);
+    draw_switch(on);
 }
 
 void settings_screen_draw(const SettingsScreen *screen, const FolderChoice *folder)
 {
     text_draw("Settings", (int)page_area().x, MARGIN, HEADING_SIZE, COLOR_TEXT);
     draw_folder(folder);
-    draw_quality(screen, folder->settings.quality);
+    draw_updates(screen, folder->settings.updates);
+    draw_quality(screen, folder->settings.quality); // Last, because its list covers the others.
 }

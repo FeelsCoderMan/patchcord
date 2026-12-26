@@ -6,7 +6,9 @@
 // Start with everything set to 0, each time the page opens.
 typedef struct {
     bool menu_open; // The one for the quality.
-    bool not_saved; // The last quality could not be remembered, so the old one stays.
+    // The last choice could not be remembered, so the old one stays.
+    bool quality_not_saved;
+    bool updates_not_saved;
 } SettingsScreen;
 
 // Handles the mouse. True if the user chose another quality.

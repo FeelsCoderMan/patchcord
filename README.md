@@ -3,6 +3,10 @@
 Patchcord is an application that lets you connect devices on the same router through a
 simple UI, to send files and share your screen without using the internet.
 
+Patchcord goes to the internet for only one thing: each time it starts, it asks GitHub whether
+there is a newer version. It sends nothing about you, your devices or your files. You can switch
+this off in Settings.
+
 **AI disclosure:** AI is used in the development of this project.
 
 ## Install

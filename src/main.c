@@ -1,4 +1,6 @@
+#include "app/update_check.h"
 #include "platform/clock.h"
+#include "platform/web_page.h"
 #include "session/connector_thread.h"
 #include "ui/column.h"
 #include "ui/connection_screen.h"
@@ -32,6 +34,7 @@ typedef struct {
     StreamScreen stream_screen;
     SettingsScreen settings_screen;
     FolderChoice folder; // For received files.
+    UpdateCheck update;
 } App;
 
 // Starts to look for devices and to accept requests. False if a port is taken.
@@ -96,7 +99,8 @@ static Column make_column(const App *app)
     bool connected = status->state == CONNECTOR_CONNECTED;
     bool settings = app->page == PAGE_SETTINGS;
     Column column = {.selected = connected || settings ? app->page : PAGE_DEVICES,
-                     .connected = connected};
+                     .connected = connected,
+                     .new_version = app->update.version};
     column.waiting[PAGE_DEVICES] = settings && is_connection_waiting(app);
     column.waiting[PAGE_FILES] = connected && app->page != PAGE_FILES &&
                                  status->receiving.state == FILE_REQUEST_ASKING;
@@ -105,10 +109,14 @@ static Column make_column(const App *app)
     return column;
 }
 
-// Opens the page that the user clicked in the column. False if it stays the same.
+// Handles a click in the column. False if there was none, or the page stays the same.
 static bool change_page(App *app)
 {
     Column column = make_column(app);
+    if (column_update_clicked(&column)) {
+        web_page_open(UPDATE_PAGE);
+        return true;
+    }
     Page page = column_update(&column);
     if (page == column.selected) {
         return false;
@@ -196,6 +204,14 @@ static void update_settings(App *app)
     }
 }
 
+static void take_update_answer(App *app)
+{
+    if (!app->folder.settings.updates) {
+        update_check_stop(&app->update); // Also if our user switched it off just now.
+    }
+    update_check_update(&app->update);
+}
+
 static void draw_title(void)
 {
     text_draw("Patchcord", (int)page_area().x, MARGIN, TITLE_SIZE, COLOR_TEXT);
@@ -263,6 +279,9 @@ int main(void)
     }
     folder_choice_start(&app.folder, &settings_folder);
     app.stream_screen.quality.quality = app.folder.settings.quality;
+    if (app.folder.settings.updates) {
+        update_check_start(&app.update);
+    }
     bool network = net_start();
     bool started = network && start(&app);
 
@@ -277,9 +296,11 @@ int main(void)
         if (app.page == PAGE_SETTINGS && !is_viewing(&app)) {
             update_settings(&app);
         }
+        take_update_answer(&app);
         draw(&app);
     }
 
+    update_check_stop(&app.update);
     folder_choice_stop(&app.folder);
     file_screen_clear(&app.file_screen);
     stream_screen_clear(&app.stream_screen);
