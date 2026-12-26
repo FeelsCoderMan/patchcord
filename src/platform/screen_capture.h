@@ -1,4 +1,4 @@
-// Reads the pixels of the monitor that the user chose. Only Linux can do it.
+// Reads the pixels of the monitor that the user chose.
 // Use it from one thread only, the same one that opened it.
 #pragma once
 
@@ -12,6 +12,11 @@ typedef enum {
 } ScreenCaptureResult;
 
 typedef struct ScreenCapture ScreenCapture;
+
+#ifdef _WIN32
+// Tells whether this Windows can do it. It needs Windows 10 version 1903 or newer.
+bool screen_capture_is_possible(void);
+#endif
 
 // Starts to read. Takes over the source, also if it returns NULL because that is not possible.
 ScreenCapture *screen_capture_open(ScreenSource *source);

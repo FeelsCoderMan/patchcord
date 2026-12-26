@@ -93,7 +93,8 @@ else ifeq ($(TARGET),windows)
     APP          := $(BUILD_DIR)/patchcord.exe
     EXE          := .exe
     # winpthread goes into the app itself, so it needs no DLL next to it.
-    LDFLAGS      := -fuse-ld=lld -l:libwinpthread.a -lws2_32 -lshell32 -lole32 -luuid
+    LDFLAGS      := -fuse-ld=lld -l:libwinpthread.a -lws2_32 -lshell32 -lole32 -luuid \
+                    -ld3d11 -ldxgi -lruntimeobject
     APP_LDFLAGS  := -mwindows -lopengl32 -lgdi32 -lwinmm
     # raylib cuts the paths of dropped files at 260 bytes here. This is PATH_SIZE in path.h.
     RAYLIB_FLAGS := PLATFORM_OS=WINDOWS AR=llvm-ar CUSTOM_CFLAGS=-DMAX_FILEPATH_LENGTH=4096

@@ -1,4 +1,4 @@
-// Asks the user which monitor to share, in the dialog of the desktop. Only Linux can share.
+// Finds out which monitor to share. On Linux, the dialog of the desktop asks the user.
 #pragma once
 
 #include <stdbool.h>
@@ -16,7 +16,8 @@ typedef enum {
 typedef struct {
     bool chosen;
     int pipewire;  // An open file, the link to PipeWire. Only for Linux.
-    uint32_t node; // The monitor in PipeWire.
+    uint32_t node; // The monitor in PipeWire. Only for Linux.
+    void *monitor; // Its HMONITOR. Only for Windows.
 } ScreenSource;
 
 typedef struct Screen Screen;

@@ -1,36 +1,46 @@
 #include "screen.h"
+#include "screen_capture.h"
 
-#include <stddef.h>
+#include <windows.h>
+#include <stdlib.h>
 
-// See docs/adr/0003-windows-does-not-share-its-screen-in-v1.md.
+struct Screen {
+    HMONITOR monitor;
+    ScreenSource source;
+};
+
 bool screen_is_supported(void)
 {
-    return false;
+    return true;
 }
 
 Screen *screen_open(void)
 {
-    return NULL;
+    Screen *screen = screen_capture_is_possible() ? calloc(1, sizeof *screen) : NULL;
+    if (screen != NULL) {
+        screen->monitor = MonitorFromPoint((POINT){0, 0}, MONITOR_DEFAULTTOPRIMARY);
+        screen->source = (ScreenSource){.chosen = true, .monitor = screen->monitor};
+    }
+    return screen;
 }
 
 ScreenState screen_update(Screen *screen)
 {
-    (void)screen;
-    return SCREEN_FAILED;
+    MONITORINFO info = {.cbSize = sizeof info};
+    return GetMonitorInfoW(screen->monitor, &info) ? SCREEN_CHOSEN : SCREEN_CLOSED;
 }
 
 ScreenSource *screen_source(Screen *screen)
 {
-    (void)screen;
-    return NULL;
+    return &screen->source;
 }
 
 void screen_source_close(ScreenSource *source)
 {
-    *source = (ScreenSource){0};
+    *source = (ScreenSource){0}; // There is nothing to close.
 }
 
 void screen_close(Screen *screen)
 {
-    (void)screen;
+    free(screen);
 }
