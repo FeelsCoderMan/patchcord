@@ -21,6 +21,10 @@ typedef enum {
 // Joins a folder and a name: "/home/me" and "a.txt" give "/home/me/a.txt". False if too long.
 bool path_join(Path *out, const char *folder, const char *name);
 
+// Reads the path of a file from its URI: "file:///home/me/a%20b.txt" gives "/home/me/a b.txt".
+// False if it is on another computer, not valid or too long.
+bool path_from_uri(Path *out, const char *uri);
+
 // The user's Downloads folder, without a slash at the end. False if no such folder exists.
 bool path_downloads(Path *out);
 

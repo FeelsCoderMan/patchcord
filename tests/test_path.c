@@ -145,8 +145,32 @@ static void test_downloads(void)
 }
 #endif
 
+static void test_from_uri(void)
+{
+    Path path;
+    CHECK(path_from_uri(&path, "file:///home/me/a%20b%25.txt"));
+    CHECK(strcmp(path.text, "/home/me/a b%.txt") == 0);
+    CHECK(path_from_uri(&path, "file:///%C5%9Farki.txt") &&
+          strcmp(path.text, "/\u015farki.txt") == 0);
+    CHECK(path_from_uri(&path, "file:///%c5%9f") && strcmp(path.text, "/\u015f") == 0);
+    CHECK(!path_from_uri(&path, "file://server/a.txt"));
+    CHECK(!path_from_uri(&path, "https://example.com/a.txt"));
+    CHECK(!path_from_uri(&path, "/home/me/a.txt"));
+    CHECK(!path_from_uri(&path, "file:///a%2"));
+    CHECK(!path_from_uri(&path, "file:///a%"));
+    CHECK(!path_from_uri(&path, "file:///a%zz"));
+    CHECK(!path_from_uri(&path, "file:///a%00b"));
+
+    char uri[PATH_SIZE + 64] = "file:///";
+    memset(uri + strlen(uri), 'a', PATH_SIZE - 2);
+    CHECK(path_from_uri(&path, uri) && strlen(path.text) == PATH_SIZE - 1);
+    uri[strlen(uri)] = 'a';
+    CHECK(!path_from_uri(&path, uri));
+}
+
 int main(void)
 {
+    test_from_uri();
     test_open();
     test_open_new();
     test_long_names();
