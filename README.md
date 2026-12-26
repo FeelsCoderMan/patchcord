@@ -11,15 +11,15 @@ this off in Settings.
 
 ## Install
 
-Download the newest version from the [releases](https://github.com/FeelsCoderMan/patchcord/releases),
-extract it on both devices, and start `patchcord`.
+Download the newest [release](https://github.com/FeelsCoderMan/patchcord/releases) on both devices,
+extract it and start `patchcord`.
 
-- **Windows 10 or 11:** the app is not signed. If Windows warns you, click More info, then Run anyway
-- **Fedora 44 or newer:** other Linux systems may work too, but are not tested
+- **Windows 10 or 11:** the app isn't signed, so Windows may warn you. Click **More info**, then **Run anyway**
+- **Linux:** made for Fedora 44 or newer. Other systems may work, but nobody has tested them yet
 
-### Build it yourself
+### Building from source
 
-`make run` builds and starts Patchcord. On Linux, `make install` also adds it to the menu of your desktop.
+`make run` builds and starts Patchcord. On Linux, `make install` adds it to your desktop menu.
 
 #### Dependencies
 
@@ -30,36 +30,37 @@ extract it on both devices, and start `patchcord`.
 | Window | `wayland-devel libxkbcommon-devel libX11-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel` | Part of Windows |
 | `make lint` and `make format` | `clang-tools-extra` | `mingw-w64-clang-x86_64-clang-tools-extra` |
 
-## Use it
+## How to use Patchcord
 
-Each step asks for a code. One device shows it, and you type it on the other one.
+Connecting, sending files and sharing your screen each need a code. It appears on your device, and
+you type it on the other one.
 
 ### Connect
 
-Open Patchcord on both devices, select the other one and click **Connect**.
+Open Patchcord on both devices, select the other device and click **Connect**.
 
 ![The Devices page with two devices in the list](docs/images/devices.png)
 
 ### Send files
 
-Open **Files**, choose files or drop them on the window, and click **Send**. They arrive in the Downloads
-folder of the other device. **Settings** can change that.
+Open **Files**, choose files or drop them on the window, and click **Send**. They land in the other
+device's Downloads folder, unless you picked another one in its **Settings**.
 
 ![The Files page while three files are sent](docs/images/files.png)
 
 ### Share your screen
 
-Open **Screen** and click **Share screen**. You can change the quality at any time.
+Open **Screen** and click **Share screen**. You can change the quality while you share.
 
 ![The Screen page while the other device watches](docs/images/screen.png)
 
 ## Firewall
 
-If the devices do not find each other:
+If your devices can't find each other, try these:
 
-- Allow UDP and TCP port 47800. On Windows, also set your network to private
-- Turn off your VPN, and do not use guest Wi-Fi
-- Type the IP address of the other device under **Devices**
+- Type the other device's IP address under **Devices**
+- Turn off your VPN, and don't use guest Wi-Fi
+- Allow UDP and TCP port 47800 in your firewall. On Windows, set your network to private too
 
 ## Commands
 
