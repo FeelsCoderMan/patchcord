@@ -136,12 +136,31 @@ static void test_downloads(void)
                    getenv("HOME")) > 0);
     check_downloads(line.text, "Incoming");
 }
+
+// A new user may not have the folder for the settings of all programs yet.
+static void test_settings_folder(void)
+{
+    Path config;
+    CHECK(path_join(&config, getenv("HOME"), "new-config"));
+    rmdir("new-config/patchcord"); // From an earlier run.
+    rmdir(config.text);
+    CHECK(setenv("XDG_CONFIG_HOME", config.text, 1) == 0);
+    Path folder;
+    CHECK(path_settings_folder(&folder) && path_make_folder(folder.text));
+    CHECK(path_folder_exists("new-config/patchcord"));
+}
 #else
 static void test_downloads(void)
 {
     Path path;
     CHECK(path_downloads(&path));
     CHECK(strlen(path.text) > 1);
+}
+
+static void test_settings_folder(void)
+{
+    Path folder;
+    CHECK(path_settings_folder(&folder) && strlen(folder.text) > 1);
 }
 #endif
 
@@ -176,5 +195,6 @@ int main(void)
     test_long_names();
     test_file_info();
     test_downloads();
+    test_settings_folder();
     return 0;
 }

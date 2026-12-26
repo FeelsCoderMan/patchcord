@@ -28,8 +28,8 @@ bool path_from_uri(Path *out, const char *uri);
 // The user's Downloads folder, without a slash at the end. False if no such folder exists.
 bool path_downloads(Path *out);
 
-// The folder for the settings of Patchcord. It may not exist yet. False if there is no place for
-// it.
+// The folder for the settings of Patchcord. It may not exist yet, but path_make_folder can make it.
+// False if there is no place for it.
 bool path_settings_folder(Path *out);
 
 bool path_folder_exists(const char *path);

@@ -102,15 +102,17 @@ static NetResult result_of(int error)
     return NET_ERROR;
 }
 
-// Makes calls on the socket return at once instead of waiting.
-static bool set_nonblocking(RawSocket fd)
+// Makes calls on the socket return at once instead of waiting. On Linux, it also keeps the socket
+// from programs that we start, such as the browser. They would hold our port after we close.
+static bool prepare(RawSocket fd)
 {
 #ifdef _WIN32
     u_long on = 1;
     return ioctlsocket(fd, (long)FIONBIO, &on) == 0;
 #else
     int flags = fcntl(fd, F_GETFL);
-    return flags >= 0 && fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0;
+    return flags >= 0 && fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0 &&
+           fcntl(fd, F_SETFD, FD_CLOEXEC) == 0;
 #endif
 }
 
@@ -265,7 +267,7 @@ bool net_udp_open(uint16_t port, NetSocket *out)
     if (fd == BAD_SOCKET) {
         return false;
     }
-    bool ok = set_nonblocking(fd) && set_option(fd, SO_BROADCAST) && bind_port(fd, port);
+    bool ok = prepare(fd) && set_option(fd, SO_BROADCAST) && bind_port(fd, port);
     return finish_open(fd, ok, out);
 }
 
@@ -275,7 +277,7 @@ bool net_tcp_listen(uint16_t port, NetSocket *out)
     if (fd == BAD_SOCKET) {
         return false;
     }
-    bool ok = set_nonblocking(fd) && set_option(fd, LISTEN_OPTION) && bind_port(fd, port) &&
+    bool ok = prepare(fd) && set_option(fd, LISTEN_OPTION) && bind_port(fd, port) &&
               listen(fd, SOMAXCONN) == 0;
     return finish_open(fd, ok, out);
 }
@@ -338,7 +340,7 @@ NetResult net_tcp_accept(NetSocket listener, NetSocket *out, NetAddress *from)
         return result == NET_CLOSED ? NET_AGAIN : result;
     }
     *from = from_sockaddr(&address);
-    return finish_open(fd, set_nonblocking(fd) && set_no_delay(fd), out) ? NET_OK : NET_ERROR;
+    return finish_open(fd, prepare(fd) && set_no_delay(fd), out) ? NET_OK : NET_ERROR;
 }
 
 bool net_tcp_connect(NetAddress to, NetSocket *out)
@@ -348,7 +350,7 @@ bool net_tcp_connect(NetAddress to, NetSocket *out)
         return false;
     }
     struct sockaddr_in address = to_sockaddr(to);
-    bool ok = set_nonblocking(fd) && set_no_delay(fd) &&
+    bool ok = prepare(fd) && set_no_delay(fd) &&
               (connect(fd, (struct sockaddr *)&address, sizeof address) == 0 ||
                last_error() == ERR_CONNECTING);
     return finish_open(fd, ok, out);

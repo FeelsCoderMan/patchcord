@@ -21,21 +21,22 @@ bool path_folder_exists(const char *path)
     return stat(path, &info) == 0 && S_ISDIR(info.st_mode);
 }
 
-// Joins the folder where programs keep their settings and a name.
-static bool join_config(Path *out, const char *home, const char *name)
+// The folder where programs keep their settings.
+static bool find_config(Path *out, const char *home)
 {
     const char *config = getenv("XDG_CONFIG_HOME");
-    Path folder;
-    return config != NULL && config[0] == '/'
-               ? path_join(out, config, name)
-               : path_join(&folder, home, ".config") && path_join(out, folder.text, name);
+    return config != NULL && config[0] == '/' ? path_join(out, "", config + 1)
+                                              : path_join(out, home, ".config");
 }
 
 // Opens user-dirs.dirs, the settings file where the desktop lists the user's folders.
 static FILE *open_user_dirs(const char *home)
 {
+    Path config;
     Path path;
-    return join_config(&path, home, "user-dirs.dirs") ? fopen(path.text, "r") : NULL;
+    return find_config(&config, home) && path_join(&path, config.text, "user-dirs.dirs")
+               ? fopen(path.text, "r")
+               : NULL;
 }
 
 // Returns the text between the quotes: XDG_DOWNLOAD_DIR="$HOME/Files" gives $HOME/Files.
@@ -103,7 +104,13 @@ bool path_downloads(Path *out)
 bool path_settings_folder(Path *out)
 {
     const char *home = find_home();
-    return home != NULL && join_config(out, home, "patchcord");
+    Path config;
+    if (home == NULL || !find_config(&config, home)) {
+        return false;
+    }
+    // A new user may not have it yet. If this fails, saving the settings tells the user.
+    (void)mkdir(config.text, S_IRWXU);
+    return path_join(out, config.text, "patchcord");
 }
 
 bool path_make_folder(const char *path)

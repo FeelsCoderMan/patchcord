@@ -3,6 +3,9 @@
 
 #include <string.h>
 #include <time.h>
+#ifdef __linux__
+#include <fcntl.h>
+#endif
 
 #define WAIT_MS         2000
 // Windows tries a refused connection several times before it gives up.
@@ -193,6 +196,26 @@ static void test_tcp_ports(void)
     net_close(other);
 }
 
+#ifdef __linux__
+static bool stays_here(NetSocket socket)
+{
+    return (fcntl((int)socket.handle, F_GETFD) & FD_CLOEXEC) != 0;
+}
+
+// A browser that we start must not get our sockets, because it would hold our port.
+static void test_not_inherited(void)
+{
+    NetSocket udp;
+    CHECK(net_udp_open(0, &udp) && stays_here(udp));
+    net_close(udp);
+    TcpPair pair = connect_pair();
+    CHECK(stays_here(pair.listener) && stays_here(pair.a) && stays_here(pair.b));
+    net_close(pair.a);
+    net_close(pair.b);
+    net_close(pair.listener);
+}
+#endif
+
 int main(void)
 {
     CHECK(net_start());
@@ -202,6 +225,9 @@ int main(void)
     test_tcp_arrives();
     test_tcp_closed();
     test_tcp_ports();
+#ifdef __linux__
+    test_not_inherited();
+#endif
     net_stop();
     return 0;
 }
