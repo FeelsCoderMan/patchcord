@@ -89,8 +89,12 @@ ifeq ($(TARGET),linux)
     APP_LDFLAGS  := -lX11
     VPX_FLAGS    += --target=x86_64-linux-gcc
     RAYLIB_FLAGS := PLATFORM_OS=LINUX GLFW_LINUX_ENABLE_WAYLAND=$(WAYLAND) GLFW_LINUX_ENABLE_X11=$(X11)
+    # For the icon and the menu of the desktop.
+    PACKAGE_FILES := assets/patchcord.desktop assets/patchcord.png
 else ifeq ($(TARGET),windows)
     APP          := $(BUILD_DIR)/patchcord.exe
+    # The icon.
+    RESOURCES    := $(OBJ_DIR)/patchcord.res
     EXE          := .exe
     # winpthread goes into the app itself, so it needs no DLL next to it.
     LDFLAGS      := -fuse-ld=lld -l:libwinpthread.a -lws2_32 -lshell32 -lole32 -luuid \
@@ -136,7 +140,7 @@ test: $(TESTS)
 package: build
 	rm -rf $(PACKAGE_DIR)
 	mkdir -p $(PACKAGE_DIR)/licenses
-	cp $(APP) README.md LICENSE $(PACKAGE_DIR)/
+	cp $(APP) README.md LICENSE $(PACKAGE_FILES) $(PACKAGE_DIR)/
 	cp assets/Commissioner-OFL.txt $(PACKAGE_DIR)/licenses/
 	cp $(RAYLIB_DIR)/LICENSE $(PACKAGE_DIR)/licenses/raylib.txt
 	cp $(SODIUM_DIR)/source/LICENSE $(PACKAGE_DIR)/licenses/libsodium.txt
@@ -165,8 +169,8 @@ clean:
 clean-all:
 	rm -rf build
 
-$(APP): $(OBJ) $(LIBS)
-	$(CC) $(CFLAGS) $(OBJ) $(LIBS) -o $@ $(LDFLAGS) $(APP_LDFLAGS)
+$(APP): $(OBJ) $(RESOURCES) $(LIBS)
+	$(CC) $(CFLAGS) $(OBJ) $(RESOURCES) $(LIBS) -o $@ $(LDFLAGS) $(APP_LDFLAGS)
 
 # The libraries come first, because their headers are needed.
 $(OBJ_DIR)/%.o: src/%.c Makefile | $(LIBS)
@@ -175,6 +179,10 @@ $(OBJ_DIR)/%.o: src/%.c Makefile | $(LIBS)
 
 $(OBJ_DIR)/ui/text.o: $(FONTS)
 
+$(OBJ_DIR)/patchcord.res: assets/patchcord.rc assets/patchcord.ico
+	mkdir -p $(@D)
+	llvm-rc -no-preprocess -fo $@ $<
+
 # Written by -MMD: the headers that each file includes.
 -include $(OBJ:.o=.d)
 
@@ -182,9 +190,15 @@ $(TEST_DIR)/%$(EXE): tests/%.c $(CORE_OBJ) $(CORE_LIBS) $(HEADERS)
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) $< $(CORE_OBJ) $(CORE_LIBS) -o $@ $(LDFLAGS)
 
+# raylib gives its window no name on Wayland, so the desktop could not find the icon.
+APP_ID_LINE := glfwWindowHintString(GLFW_WAYLAND_APP_ID, "patchcord");
+RAYLIB_GLFW := $(RAYLIB_DIR)/src/platforms/rcore_desktop_glfw.c
+
 $(RAYLIB_LIB): $(RAYLIB_ARCHIVE)
 	mkdir -p $(RAYLIB_DIR)
 	tar xzf $< -C $(RAYLIB_DIR) --strip-components=1
+	sed -i 's/^ *glfwDefaultWindowHints();/&$(APP_ID_LINE)/' $(RAYLIB_GLFW)
+	grep -qF '$(APP_ID_LINE)' $(RAYLIB_GLFW)
 	$(MAKE) -C $(RAYLIB_DIR)/src CC="$(CC)" $(RAYLIB_FLAGS)
 
 $(SODIUM_LIB): $(SODIUM_ARCHIVE)

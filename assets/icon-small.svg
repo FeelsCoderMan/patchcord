@@ -1,0 +1,7 @@
+<!-- The same as icon.svg for 16 x 16, with its edges on whole pixels there. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 16 16">
+  <rect x="0" y="0" width="16" height="16" rx="3.4" fill="#1D2539"/>
+  <path d="M6 9.4 L6 3 L9 3 C11.7 3 11.7 8 9 8 L7 8" fill="none" stroke="#FFC145" stroke-width="2" stroke-linecap="butt" stroke-linejoin="round"/>
+  <circle cx="6" cy="12" r="2.8" fill="#1D2539"/>
+  <circle cx="6" cy="12" r="2" fill="#FFC145"/>
+</svg>

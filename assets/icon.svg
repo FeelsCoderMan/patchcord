@@ -1,0 +1,7 @@
+<!-- The cable as a P, with a plug at its end. The edges are on whole pixels at 32 x 32. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="#1D2539"/>
+  <path d="M88 184 L88 56 L132 56 C190 56 190 144 132 144 L124 144" fill="none" stroke="#FFC145" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="88" cy="192" r="40" fill="#0F1424"/>
+  <circle cx="88" cy="192" r="24" fill="#FFC145"/>
+</svg>

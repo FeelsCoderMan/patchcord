@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Patchcord
+Comment=Send files and share your screen on the local network
+Exec=patchcord
+Icon=patchcord
+Categories=Network;FileTransfer;
+StartupWMClass=Patchcord

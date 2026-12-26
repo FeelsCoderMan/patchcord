@@ -13,6 +13,14 @@ Both devices should have the same version.
 **Fedora 44 or newer:** extract the `linux.tar.gz` file and start `patchcord`. Other systems with
 glibc 2.43, systemd and PipeWire may work too, but are not tested.
 
+To get Patchcord into the menu of your desktop, with its icon, run this in the extracted folder:
+
+```sh
+install -D patchcord ~/.local/bin/patchcord
+install -Dm644 patchcord.desktop ~/.local/share/applications/patchcord.desktop
+install -Dm644 patchcord.png ~/.local/share/icons/hicolor/256x256/apps/patchcord.png
+```
+
 **Windows:** extract the `windows.zip` file and open `patchcord.exe`. The app is not signed, so
 Windows may warn about it. Click More info, then Run anyway.
 
