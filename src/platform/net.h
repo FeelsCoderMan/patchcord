@@ -56,11 +56,17 @@ typedef struct {
     char text[NET_IP_TEXT_SIZE];
 } NetIpText;
 
+// Longer, because a dot that hides a digit takes three bytes.
+typedef struct {
+    char text[32];
+} NetHiddenIpText;
+
 // Reads an address: "127.0.0.1" gives 0x7F000001. False if the text is not a full address.
 bool net_ip_from_text(const char *text, uint32_t *out);
 
-// Writes an address: 0x7F000001 gives "127.0.0.1".
-NetIpText net_ip_to_text(uint32_t ip);
+// Writes an address without its second half: 0x7F000001 gives "127.0.•••.•••". The window never
+// shows a full one, because others may see it in a call.
+NetHiddenIpText net_ip_to_hidden_text(uint32_t ip);
 
 // Gets the name of this computer, for example "fedora". False if it does not fit.
 bool net_computer_name(char *out, size_t size);

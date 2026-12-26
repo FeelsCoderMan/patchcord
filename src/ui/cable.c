@@ -18,10 +18,6 @@
 #define FALL_DOWN    84
 #define END_ACROSS   0.66F
 
-// Where a loose cable ends.
-#define LOOSE_ACROSS 150
-#define LOOSE_DOWN   46
-
 static void draw_plug(Vector2 center)
 {
     DrawCircleV(center, SOCKET_RADIUS, COLOR_SOCKET);
@@ -51,10 +47,9 @@ void cable_draw(Vector2 from, Vector2 to)
     draw_line(points, sizeof points / sizeof points[0]);
 }
 
-void cable_draw_loose(Vector2 from)
+void cable_draw_loose(Vector2 from, Vector2 end)
 {
-    Vector2 end = {from.x + LOOSE_ACROSS, from.y + LOOSE_DOWN};
-    float middle = from.x + (float)LOOSE_ACROSS / 2;
+    float middle = (from.x + end.x) / 2;
     const Vector2 points[] = {from, {middle, from.y}, {middle, end.y}, end};
     draw_line(points, sizeof points / sizeof points[0]);
 }

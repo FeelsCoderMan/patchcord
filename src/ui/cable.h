@@ -7,7 +7,7 @@
 void cable_draw(Vector2 from, Vector2 to);
 
 // Draws a cable that is plugged in only at one end.
-void cable_draw_loose(Vector2 from);
+void cable_draw_loose(Vector2 from, Vector2 end);
 
 // Draws an empty socket. A cable covers it.
 void cable_draw_socket(Vector2 center);

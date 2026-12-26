@@ -1,5 +1,6 @@
 #include "net.h"
 
+#include <stdio.h>
 #include <string.h>
 
 // Winsock and POSIX sockets are nearly the same. This block holds every difference in names.
@@ -155,12 +156,13 @@ bool net_ip_from_text(const char *text, uint32_t *out)
     return true;
 }
 
-NetIpText net_ip_to_text(uint32_t ip)
+NetHiddenIpText net_ip_to_hidden_text(uint32_t ip)
 {
-    NetIpText result = {0};
-    struct in_addr address;
-    address.s_addr = htonl(ip);
-    inet_ntop(AF_INET, &address, result.text, sizeof result.text);
+    NetHiddenIpText result;
+    uint32_t network_order = htonl(ip);
+    unsigned char bytes[sizeof network_order];
+    memcpy(bytes, &network_order, sizeof bytes);
+    (void)snprintf(result.text, sizeof result.text, "%u.%u.•••.•••", bytes[0], bytes[1]);
     return result;
 }
 

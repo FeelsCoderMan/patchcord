@@ -19,6 +19,6 @@ typedef enum {
 ConnectionScreenAction connection_screen_update(ConnectionScreen *screen,
                                                 const ConnectorStatus *status);
 
-// Draws the screen between BeginDrawing and EndDrawing.
+// Draws the page between BeginDrawing and EndDrawing. Own_name is the name of this computer.
 void connection_screen_draw(const ConnectionScreen *screen, const ConnectorStatus *status,
-                            int64_t now_ms);
+                            const char *own_name, int64_t now_ms);

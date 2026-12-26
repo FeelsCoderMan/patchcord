@@ -44,8 +44,8 @@ static void test_ip_text(void)
 {
     uint32_t ip;
     CHECK(net_ip_from_text("192.168.1.20", &ip) && ip == 0xC0A80114);
-    CHECK(strcmp(net_ip_to_text(ip).text, "192.168.1.20") == 0);
-    CHECK(strcmp(net_ip_to_text(NET_IP_BROADCAST).text, "255.255.255.255") == 0);
+    CHECK(strcmp(net_ip_to_hidden_text(ip).text, "192.168.•••.•••") == 0);
+    CHECK(strcmp(net_ip_to_hidden_text(NET_IP_BROADCAST).text, "255.255.•••.•••") == 0);
     CHECK(!net_ip_from_text("", &ip));
     CHECK(!net_ip_from_text("192.168.1", &ip));
     CHECK(!net_ip_from_text("192.168.1.256", &ip));

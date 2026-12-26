@@ -16,6 +16,9 @@ void text_draw_bold(const char *text, int x, int y, int size, Color color);
 // Draws bold text of TEXT_SIZE, and cuts it off after this width.
 void text_draw_cut(const char *text, int x, int y, int width, Color color);
 
+// Draws text with its middle at x.
+void text_draw_centered(const char *text, int x, int y, int size, Color color);
+
 // The width in pixels.
 int text_width(const char *text, int size);
 int text_width_bold(const char *text, int size);

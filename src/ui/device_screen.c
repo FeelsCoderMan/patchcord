@@ -28,6 +28,9 @@
 #define SELF_TOP      196
 #define SELF_PADDING  24
 #define TEXT_GAP      7
+// Where the cable ends if there is no device.
+#define LOOSE_ACROSS  150
+#define LOOSE_DOWN    46
 
 // The part of the window where the devices are. The button below them needs space too.
 static Rectangle list_area(void)
@@ -203,19 +206,20 @@ static Vector2 socket_of(Rectangle row)
     return (Vector2){row.x + SOCKET_X, row.y + row.height / 2};
 }
 
-// Draws one device: its name on the left, and its address or "Connected" on the right.
+// Draws one device. Its address stays hidden, because others may see the window in a call.
 static void draw_row(const Device *device, Rectangle row, bool selected, bool connected)
 {
     box_draw_row(row, selected);
     cable_draw_socket(socket_of(row));
-    NetIpText ip = net_ip_to_text(device->address.ip);
-    const char *detail = selected && connected ? "Connected" : ip.text;
     int x = (int)row.x + NAME_X;
     int y = (int)row.y + (ROW_HEIGHT - TEXT_SIZE) / 2;
-    int detail_x = (int)(row.x + row.width) - ROW_PADDING - text_width(detail, TEXT_SIZE);
-    text_draw(detail, detail_x, y, TEXT_SIZE, COLOR_QUIET);
-    // A long name is cut off before it reaches the address.
-    text_draw_cut(device->name, x, y, detail_x - x - GAP, COLOR_TEXT);
+    int right = (int)(row.x + row.width) - ROW_PADDING;
+    if (selected && connected) {
+        right -= text_width("Connected", TEXT_SIZE);
+        text_draw("Connected", right, y, TEXT_SIZE, COLOR_QUIET);
+        right -= GAP;
+    }
+    text_draw_cut(device->name, x, y, right - x, COLOR_TEXT);
 }
 
 // When not all devices fit, tells which ones are shown.
@@ -262,7 +266,7 @@ static void draw_devices(const DeviceScreen *screen, const DeviceList *devices,
     if (selected < devices->count && find_row(screen, selected, &row)) {
         cable_draw(start, socket_of(row));
     } else if (devices->count == 0) {
-        cable_draw_loose(start);
+        cable_draw_loose(start, (Vector2){start.x + LOOSE_ACROSS, start.y + LOOSE_DOWN});
         draw_empty();
     } else {
         cable_draw_socket(start);

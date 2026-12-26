@@ -193,8 +193,7 @@ static void draw(const App *app)
     } else if (app->status.state == CONNECTOR_CONNECTED) {
         draw_connected(app);
     } else {
-        draw_title();
-        connection_screen_draw(&app->connection_screen, &app->status, clock_now_ms());
+        connection_screen_draw(&app->connection_screen, &app->status, app->name, clock_now_ms());
     }
     EndDrawing();
 }

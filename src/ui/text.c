@@ -134,3 +134,8 @@ int text_width_bold(const char *text, int size)
 {
     return width_in(font_for(size, true), text, size);
 }
+
+void text_draw_centered(const char *text, int x, int y, int size, Color color)
+{
+    text_draw(text, x - text_width(text, size) / 2, y, size, color);
+}
