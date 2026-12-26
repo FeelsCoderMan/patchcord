@@ -167,10 +167,10 @@ static long wait_picture(Pair *pair)
 static void test_stream(void)
 {
     Pair *pair = start_pair();
-    connector_share(&pair->laptop); // Without a connection, nothing happens.
+    connector_share(&pair->laptop, &(ScreenSource){0}); // Without a connection, nothing happens.
     CHECK(pair->laptop.streams.sending.state == STREAM_REQUEST_NONE);
     connect_pair(pair);
-    connector_share(&pair->laptop);
+    connector_share(&pair->laptop, &(ScreenSource){0});
     while (pair->desktop.status.viewing.state != STREAM_REQUEST_ASKING) {
         connector_update(&pair->laptop, 1);
         connector_update(&pair->desktop, 1);

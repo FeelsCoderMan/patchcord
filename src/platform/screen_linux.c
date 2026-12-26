@@ -1,11 +1,14 @@
 // Talks to the desktop portal. Three requests follow each other: make a session, tell what we
 // want, open the dialog. The portal answers each one later, with the signal "Response".
+// At the end, it opens a link to PipeWire for us, which can reach only the chosen monitor.
 #include "screen.h"
 
+#include <fcntl.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <systemd/sd-bus.h>
+#include <unistd.h>
 
 #define PORTAL       "org.freedesktop.portal.Desktop"
 #define PORTAL_PATH  "/org/freedesktop/portal/desktop"
@@ -29,6 +32,7 @@ struct Screen {
     char session[SESSION_SIZE];
     Request request; // The one that the portal must answer next.
     ScreenState state;
+    ScreenSource source;
 };
 
 // The portal took a request, or could not. What the user chose comes later.
@@ -67,24 +71,43 @@ static bool request_start(Screen *screen)
                                     on_reply, screen, "osa{sv}", screen->session, "", 0) >= 0;
 }
 
-// Finds the name of the new session in the answer.
-static bool read_session(Screen *screen, sd_bus_message *message)
+// The link to PipeWire is open.
+static int on_pipewire(sd_bus_message *reply, void *data, sd_bus_error *error)
+{
+    (void)error;
+    Screen *screen = data;
+    if (screen->state != SCREEN_CHOOSING) {
+        return 0; // The desktop closed it meanwhile.
+    }
+    int file;
+    if (sd_bus_message_read(reply, "h", &file) >= 0) {
+        // The message closes its own one.
+        screen->source.pipewire = fcntl(file, F_DUPFD_CLOEXEC, 0);
+        screen->source.chosen = screen->source.pipewire >= 0;
+    }
+    screen->state = screen->source.chosen ? SCREEN_CHOSEN : SCREEN_FAILED;
+    return 0;
+}
+
+static bool request_pipewire(Screen *screen)
+{
+    return sd_bus_call_method_async(screen->bus, NULL, PORTAL, PORTAL_PATH, SCREEN_CAST,
+                                    "OpenPipeWireRemote", on_pipewire, screen, "oa{sv}",
+                                    screen->session, 0) >= 0;
+}
+
+// Goes to a value in the answer. The message then stands before it.
+static bool find_value(sd_bus_message *message, const char *name)
 {
     if (sd_bus_message_enter_container(message, 'a', "{sv}") < 0) {
         return false;
     }
     while (sd_bus_message_enter_container(message, 'e', "sv") > 0) {
         const char *key;
-        const char *value;
         if (sd_bus_message_read(message, "s", &key) < 0) {
             return false;
         }
-        if (strcmp(key, "session_handle") == 0) {
-            if (sd_bus_message_read(message, "v", "s", &value) < 0 ||
-                strlen(value) >= sizeof screen->session) {
-                return false;
-            }
-            memcpy(screen->session, value, strlen(value) + 1);
+        if (strcmp(key, name) == 0) {
             return true;
         }
         if (sd_bus_message_skip(message, "v") < 0 || sd_bus_message_exit_container(message) < 0) {
@@ -92,6 +115,29 @@ static bool read_session(Screen *screen, sd_bus_message *message)
         }
     }
     return false;
+}
+
+// Finds the name of the new session in the answer.
+static bool read_session(Screen *screen, sd_bus_message *message)
+{
+    const char *value;
+    if (!find_value(message, "session_handle") ||
+        sd_bus_message_read(message, "v", "s", &value) < 0 ||
+        strlen(value) >= sizeof screen->session) {
+        return false;
+    }
+    memcpy(screen->session, value, strlen(value) + 1);
+    return true;
+}
+
+// Finds the chosen monitor in the answer. There is only one, because we did not ask for more.
+static bool read_monitor(Screen *screen, sd_bus_message *message)
+{
+    return find_value(message, "streams") &&
+           sd_bus_message_enter_container(message, 'v', "a(ua{sv})") > 0 &&
+           sd_bus_message_enter_container(message, 'a', "(ua{sv})") > 0 &&
+           sd_bus_message_enter_container(message, 'r', "ua{sv}") > 0 &&
+           sd_bus_message_read(message, "u", &screen->source.node) > 0;
 }
 
 // Goes on with the next request.
@@ -103,8 +149,7 @@ static bool take_answer(Screen *screen, sd_bus_message *message)
     case REQUEST_SOURCES:
         return request_start(screen);
     case REQUEST_START:
-        screen->state = SCREEN_CHOSEN;
-        return true;
+        return read_monitor(screen, message) && request_pipewire(screen);
     }
     return false;
 }
@@ -181,9 +226,23 @@ ScreenState screen_update(Screen *screen)
     return screen->state;
 }
 
+ScreenSource *screen_source(Screen *screen)
+{
+    return &screen->source;
+}
+
+void screen_source_close(ScreenSource *source)
+{
+    if (source->chosen) {
+        close(source->pipewire);
+    }
+    *source = (ScreenSource){0};
+}
+
 void screen_close(Screen *screen)
 {
     if (screen != NULL) {
+        screen_source_close(&screen->source);
         sd_bus_close_unref(screen->bus);
         free(screen);
     }

@@ -117,8 +117,8 @@ void connector_try_file_code(Connector *connector, const char *digits, const Fil
 void connector_end_sending(Connector *connector);
 void connector_end_receiving(Connector *connector);
 
-// Asks to share our screen, for now with a test picture.
-void connector_share(Connector *connector);
+// Asks to share our screen. Takes over the source, which stays empty.
+void connector_share(Connector *connector, ScreenSource *screen);
 
 // Tries the digits that our user typed to view the stream of the other device.
 void connector_try_stream_code(Connector *connector, const char *digits);

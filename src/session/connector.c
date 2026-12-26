@@ -213,11 +213,15 @@ void connector_end_receiving(Connector *connector)
     file_request_end(&connector->files.receiving);
 }
 
-void connector_share(Connector *connector)
+void connector_share(Connector *connector, ScreenSource *screen)
 {
-    if (connector->status.state == CONNECTOR_CONNECTED) {
-        stream_request_start(&connector->streams.sending, &connector->rules, clock_now_ms());
+    if (connector->status.state == CONNECTOR_CONNECTED &&
+        stream_request_start(&connector->streams.sending, &connector->rules, clock_now_ms())) {
+        stream_source_clear(&connector->source);
+        connector->source.screen = *screen;
+        *screen = (ScreenSource){0};
     }
+    screen_source_close(screen);
 }
 
 void connector_try_stream_code(Connector *connector, const char *digits)
@@ -326,8 +330,10 @@ static void update_streams(Connector *connector)
     StreamRequest *sending = &connector->streams.sending;
     StreamRequest *receiving = &connector->streams.receiving;
     if (sending->state == STREAM_REQUEST_APPROVED) {
-        stream_source_update(&connector->source, &sending->sender, clock_now_ms());
-    } else {
+        if (!stream_source_update(&connector->source, &sending->sender, clock_now_ms())) {
+            stream_request_end(sending);
+        }
+    } else if (sending->state != STREAM_REQUEST_SHOWING_CODE) {
         stream_source_clear(&connector->source);
     }
     if (receiving->state != STREAM_REQUEST_APPROVED) {

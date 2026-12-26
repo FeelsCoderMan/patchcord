@@ -33,7 +33,7 @@ bool connector_thread_request(ConnectorThread *thread, const Device *to);
 bool connector_thread_end(ConnectorThread *thread);
 bool connector_thread_end_sending(ConnectorThread *thread);
 bool connector_thread_end_receiving(ConnectorThread *thread);
-bool connector_thread_share(ConnectorThread *thread);
+bool connector_thread_share(ConnectorThread *thread, ScreenSource *screen);
 bool connector_thread_end_sharing(ConnectorThread *thread);
 bool connector_thread_end_viewing(ConnectorThread *thread);
 

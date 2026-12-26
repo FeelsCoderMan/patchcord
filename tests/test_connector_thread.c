@@ -53,7 +53,7 @@ static FileStatus next_files(ConnectorThread *thread, bool sending, FileRequestS
 // Shares a screen until some pictures arrived. Leaves the stream running.
 static void check_stream(ConnectorThread *from, ConnectorThread *to)
 {
-    CHECK(connector_thread_share(from));
+    CHECK(connector_thread_share(from, &(ScreenSource){0}));
     StreamStatus sharing = {0};
     StreamStatus viewing = {0};
     bool typed = false;

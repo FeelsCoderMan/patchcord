@@ -80,8 +80,10 @@ ifeq ($(TARGET),linux)
     APP          := $(BUILD_DIR)/patchcord
     # Shows the POSIX functions, which -std=c17 hides.
     CFLAGS       += -D_DEFAULT_SOURCE
+    # Pixels of the screen come through PipeWire.
+    CFLAGS       += -isystem /usr/include/pipewire-0.3 -isystem /usr/include/spa-0.2
     # libsystemd has sd-bus, which talks to the desktop.
-    LDFLAGS      := -lm -lsystemd
+    LDFLAGS      := -lm -lsystemd -lpipewire-0.3
     APP_LDFLAGS  := -lX11
     VPX_FLAGS    += --target=x86_64-linux-gcc
     RAYLIB_FLAGS := PLATFORM_OS=LINUX GLFW_LINUX_ENABLE_WAYLAND=$(WAYLAND) GLFW_LINUX_ENABLE_X11=$(X11)

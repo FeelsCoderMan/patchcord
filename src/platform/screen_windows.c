@@ -19,6 +19,17 @@ ScreenState screen_update(Screen *screen)
     return SCREEN_FAILED;
 }
 
+ScreenSource *screen_source(Screen *screen)
+{
+    (void)screen;
+    return NULL;
+}
+
+void screen_source_close(ScreenSource *source)
+{
+    *source = (ScreenSource){0};
+}
+
 void screen_close(Screen *screen)
 {
     (void)screen;

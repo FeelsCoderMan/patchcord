@@ -18,6 +18,7 @@
 #define FIELD_TEXT_SIZE 40
 // How long the buttons of the viewer stay after the mouse moved.
 #define BUTTON_SECONDS  2
+#define DESKTOP_STOPPED "The desktop stopped sharing."
 
 // Tells whether a stream or a request for one goes on.
 static bool is_open(StreamRequestState state)
@@ -108,7 +109,7 @@ static const char *notice_for(StreamRequestState state, bool sharing)
 {
     switch (state) {
     case STREAM_REQUEST_APPROVED:
-        return sharing ? "You are sharing a test picture." : NULL;
+        return sharing ? "You are sharing your screen." : NULL;
     case STREAM_REQUEST_REJECTED:
         return sharing ? "The other user said no." : NULL;
     case STREAM_REQUEST_STOPPED:
@@ -160,7 +161,7 @@ static void update_screen_choice(StreamScreen *screen, ConnectorThread *thread)
     if (state == SCREEN_CHOSEN) {
         if (!screen->asked) {
             screen->notice = NULL;
-            screen->asked = connector_thread_share(thread);
+            screen->asked = connector_thread_share(thread, screen_source(screen->screen));
         }
         return;
     }
@@ -168,7 +169,7 @@ static void update_screen_choice(StreamScreen *screen, ConnectorThread *thread)
     if (state == SCREEN_CANCELLED) {
         screen->notice = "You did not choose a monitor.";
     } else {
-        screen->notice = state == SCREEN_CLOSED ? "The desktop stopped sharing."
+        screen->notice = state == SCREEN_CLOSED ? DESKTOP_STOPPED
                                                 : "Your desktop cannot share the screen.";
     }
 }
@@ -180,6 +181,9 @@ static void notice_changes(StreamScreen *screen, const ConnectorStatus *status)
         const char *notice = notice_for(screen->sharing, true);
         if (notice != NULL) {
             screen->notice = notice;
+        }
+        if (screen->sharing == STREAM_REQUEST_CANCELLED && screen->screen != NULL) {
+            screen->notice = DESKTOP_STOPPED; // Our user did not do it.
         }
         if (!is_open(screen->sharing)) {
             forget_screen(screen);

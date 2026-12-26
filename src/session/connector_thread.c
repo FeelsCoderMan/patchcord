@@ -33,6 +33,7 @@ typedef struct {
     char digits[CODE_LENGTH + 1]; // Only for the three TRY commands.
     FileBatch files;              // Only for SEND_FILES, which owns the list.
     FileBatchDigest seen;         // Only for TRY_FILE_CODE.
+    ScreenSource screen;          // Only for SHARE, which owns it.
 } Command;
 
 struct ConnectorThread {
@@ -73,7 +74,7 @@ static void take_commands(ConnectorThread *thread)
             connector_end_receiving(&thread->connector);
             break;
         case SHARE:
-            connector_share(&thread->connector);
+            connector_share(&thread->connector, &command.screen);
             break;
         case TRY_STREAM_CODE:
             connector_try_stream_code(&thread->connector, command.digits);
@@ -144,10 +145,11 @@ static void *run(void *argument)
 
 static void free_thread(ConnectorThread *thread)
 {
-    // Lists and pictures that nobody took.
+    // What nobody took.
     Command command;
     while (thread->commands != NULL && queue_try_pop(thread->commands, &command)) {
         file_batch_clear(&command.files);
+        screen_source_close(&command.screen);
     }
     FileBatch list;
     while (thread->lists != NULL && queue_try_pop(thread->lists, &list)) {
@@ -254,9 +256,13 @@ bool connector_thread_next_picture(ConnectorThread *thread, VideoPicture *out)
     return queue_try_pop(thread->pictures, out);
 }
 
-bool connector_thread_share(ConnectorThread *thread)
+bool connector_thread_share(ConnectorThread *thread, ScreenSource *screen)
 {
-    return queue_push(thread->commands, &(Command){.kind = SHARE});
+    if (!queue_push(thread->commands, &(Command){.kind = SHARE, .screen = *screen})) {
+        return false;
+    }
+    *screen = (ScreenSource){0};
+    return true;
 }
 
 bool connector_thread_end_sharing(ConnectorThread *thread)
