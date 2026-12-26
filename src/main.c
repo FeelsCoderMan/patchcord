@@ -9,6 +9,8 @@
 #include "ui/style.h"
 #include "ui/text.h"
 
+#include <string.h>
+
 #define WINDOW_WIDTH      1150
 #define WINDOW_HEIGHT     600
 #define WINDOW_MIN_WIDTH  900
@@ -20,6 +22,7 @@ typedef struct {
     ConnectorThread *connector; // Also NULL then.
     ConnectorStatus status;
     DeviceList devices;
+    char name[DEVICE_NAME_SIZE]; // Of this computer.
     DeviceScreen device_screen;
     ConnectionScreen connection_screen;
     FileScreen file_screen;
@@ -40,6 +43,7 @@ static bool start(App *app)
         return false;
     }
     Device self = discovery_self(app->discovery);
+    memcpy(app->name, self.name, sizeof app->name);
     CodeRules rules = code_rules_from_environment();
     app->connector = connector_thread_start(listener, &self, &rules);
     if (app->connector == NULL) {
@@ -98,6 +102,11 @@ static void update_screen(App *app)
     }
 }
 
+static void draw_title(void)
+{
+    text_draw("Patchcord", (int)page_area().x, MARGIN, TITLE_SIZE, COLOR_TEXT);
+}
+
 static void draw_connected(const App *app)
 {
     StreamScreenMode mode = stream_screen_mode(&app->stream_screen, &app->status);
@@ -123,15 +132,17 @@ static void draw(const App *app)
     ClearBackground(COLOR_BACKGROUND);
     bool connected = app->status.state == CONNECTOR_CONNECTED;
     column_draw(&(Column){connected ? PAGE_FILES : PAGE_DEVICES, connected});
-    text_draw("Patchcord", (int)page_area().x, MARGIN, TITLE_SIZE, COLOR_TEXT);
     if (app->connector == NULL) {
+        draw_title();
         text_draw("Cannot use the network. Is Patchcord already open?", (int)page_area().x,
                   2 * MARGIN + TITLE_SIZE, TEXT_SIZE, COLOR_TEXT);
     } else if (app->status.state == CONNECTOR_IDLE) {
-        device_screen_draw(&app->device_screen, &app->devices);
+        device_screen_draw(&app->device_screen, &app->devices, app->name);
     } else if (app->status.state == CONNECTOR_CONNECTED) {
+        draw_title();
         draw_connected(app);
     } else {
+        draw_title();
         connection_screen_draw(&app->connection_screen, &app->status, clock_now_ms());
     }
     EndDrawing();

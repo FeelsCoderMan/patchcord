@@ -3,10 +3,11 @@
 
 #include "raylib.h"
 
-#define MARGIN     40
-#define GAP        10
-#define TITLE_SIZE 40
-#define TEXT_SIZE  18
+#define MARGIN       40
+#define GAP          10
+#define TITLE_SIZE   40
+#define HEADING_SIZE 26 // The largest size that has all letters.
+#define TEXT_SIZE    18
 
 #define COLOR_BACKGROUND   (Color){38, 48, 74, 255}
 #define COLOR_BOX          (Color){29, 37, 57, 255}

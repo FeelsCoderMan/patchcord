@@ -9,7 +9,7 @@
 
 #include <string.h>
 
-#define HEADLINE_SIZE 30
+#define HEADLINE_SIZE HEADING_SIZE
 #define CODE_SIZE     100
 #define HEADLINE_TOP  140
 #define DEVICE_TOP    (HEADLINE_TOP + HEADLINE_SIZE + GAP)

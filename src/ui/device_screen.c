@@ -2,31 +2,47 @@
 
 #include "box.h"
 #include "button.h"
+#include "cable.h"
 #include "page.h"
 #include "style.h"
 #include "text.h"
 #include "text_field.h"
 
-#define ROW_HEIGHT    50
-#define ROW_STEP      (ROW_HEIGHT + GAP)
-#define LIST_TOP      140
-#define FIELD_WIDTH   240
-#define FIELD_HEIGHT  40
-// The address field, its label and its hint take this much space at the bottom.
-#define FOOTER_HEIGHT (MARGIN + TEXT_SIZE + GAP + FIELD_HEIGHT + MARGIN)
+#define ROW_HEIGHT    64
+#define ROW_GAP       12
+#define ROW_STEP      (ROW_HEIGHT + ROW_GAP)
+#define ROW_PADDING   20
+#define LIST_TOP      138
+#define LIST_WIDTH    470
+#define LIST_PART     0.55F // Of the page, if that is less than LIST_WIDTH.
+#define SOCKET_X      24
+#define NAME_X        48
+#define FIELD_WIDTH   230
+#define FIELD_HEIGHT  44
+#define LABEL_GAP     12
+// The address field and its label take this much space at the bottom.
+#define FOOTER_HEIGHT (MARGIN + FIELD_HEIGHT + LABEL_GAP + TEXT_SIZE)
+// This computer, on the left. The cable starts at its right side.
+#define SELF_WIDTH    190
+#define SELF_HEIGHT   100
+#define SELF_TOP      196
+#define SELF_PADDING  24
+#define TEXT_GAP      7
 
-// The part of the window where the devices are.
+// The part of the window where the devices are. The button below them needs space too.
 static Rectangle list_area(void)
 {
-    int height = GetScreenHeight() - LIST_TOP - FOOTER_HEIGHT;
-    return (Rectangle){page_area().x, LIST_TOP, page_area().width,
+    Rectangle page = page_area();
+    int height = GetScreenHeight() - LIST_TOP - FOOTER_HEIGHT - BUTTON_HEIGHT - 4 * GAP;
+    float width = page.width * LIST_PART < LIST_WIDTH ? page.width * LIST_PART : LIST_WIDTH;
+    return (Rectangle){page.x + page.width - width, LIST_TOP, width,
                        (float)(height > ROW_HEIGHT ? height : ROW_HEIGHT)};
 }
 
 // How many whole rows fit in the window. Always at least one.
 static size_t rows_that_fit(void)
 {
-    return (size_t)(((int)list_area().height + GAP) / ROW_STEP);
+    return (size_t)(((int)list_area().height + ROW_GAP) / ROW_STEP);
 }
 
 // Tells whether a device has a row right now, and where it is.
@@ -96,74 +112,132 @@ static bool submit_address(DeviceScreen *screen, Device *out)
 {
     *out = (Device){.address = {.port = DISCOVERY_PORT}};
     if (!net_ip_from_text(screen->typed.text, &out->address.ip)) {
-        screen->hint = "That is not a full address. Example: 192.168.1.20";
+        screen->hint = "Not a full address. Example: 192.168.1.20";
         return false;
     }
     screen->typed = (NetIpText){0};
     return true;
 }
 
-// At the top right, next to the title.
-static Button connect_button(void)
+// Below the last device, on the right.
+static Button list_button(const DeviceList *devices, const char *text)
 {
-    Button button = button_make(0, MARGIN, "Connect");
+    size_t fit = rows_that_fit();
+    int rows = (int)(devices->count < fit ? devices->count : fit);
+    Button button = button_make(0, LIST_TOP + rows * ROW_STEP + GAP, text);
     button.box.x = page_right(button.box.width);
+    return button;
+}
+
+// Only makes sense if a device is selected.
+static Button connect_button(const DeviceList *devices)
+{
+    const char *name = devices->items[device_list_selected(devices)].device.name;
+    Button button = list_button(devices, TextFormat("Connect to %s", name));
+    if (button.box.width > list_area().width) {
+        button = list_button(devices, "Connect"); // The name is too long.
+    }
     return button_with_look(button, BUTTON_MAIN);
+}
+
+static Rectangle address_field(void)
+{
+    return (Rectangle){page_area().x, (float)(GetScreenHeight() - MARGIN - FIELD_HEIGHT),
+                       FIELD_WIDTH, FIELD_HEIGHT};
+}
+
+static Button address_button(void)
+{
+    Rectangle field = address_field();
+    return button_make((int)(field.x + field.width) + GAP,
+                       (int)field.y + (FIELD_HEIGHT - BUTTON_HEIGHT) / 2, "Connect");
 }
 
 bool device_screen_update(DeviceScreen *screen, DeviceList *devices, Device *out)
 {
+    Button by_address = address_button();
+    if (button_clicked(&by_address)) {
+        return submit_address(screen, out);
+    }
+    if (device_list_selected(devices) < devices->count) {
+        Button connect = connect_button(devices);
+        if (button_clicked(&connect)) {
+            *out = devices->items[device_list_selected(devices)].device;
+            return true;
+        }
+    }
     update_selection(screen, devices);
     update_scroll(screen, devices);
     if (text_field_edit(screen->typed.text, sizeof screen->typed.text, "0123456789.")) {
         screen->hint = NULL;
     }
-    size_t place = device_list_selected(devices);
-    bool selected = place < devices->count;
-    if (selected) {
-        *out = devices->items[place].device;
+    if (!IsKeyPressed(KEY_ENTER) && !IsKeyPressed(KEY_KP_ENTER)) {
+        return false;
     }
-    Button button = connect_button();
-    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
-        // A typed address goes first, because the user is busy with it.
-        if (screen->typed.text[0] == '\0') {
-            return selected;
-        }
+    // A typed address goes first, because the user is busy with it.
+    if (screen->typed.text[0] != '\0') {
         return submit_address(screen, out);
     }
-    return selected && button_clicked(&button);
+    size_t place = device_list_selected(devices);
+    if (place == devices->count) {
+        return false;
+    }
+    *out = devices->items[place].device;
+    return true;
+}
+
+static Vector2 socket_of(Rectangle row)
+{
+    return (Vector2){row.x + SOCKET_X, row.y + row.height / 2};
 }
 
 // Draws one device: its name on the left and its address on the right.
 static void draw_row(const Device *device, Rectangle row, bool selected)
 {
     box_draw_row(row, selected);
-
+    cable_draw_socket(socket_of(row));
     NetIpText ip = net_ip_to_text(device->address.ip);
-    int x = (int)row.x + GAP;
+    int x = (int)row.x + NAME_X;
     int y = (int)row.y + (ROW_HEIGHT - TEXT_SIZE) / 2;
-    int ip_x = (int)(row.x + row.width) - GAP - text_width(ip.text, TEXT_SIZE);
+    int ip_x = (int)(row.x + row.width) - ROW_PADDING - text_width(ip.text, TEXT_SIZE);
     text_draw(ip.text, ip_x, y, TEXT_SIZE, COLOR_QUIET);
     // A long name is cut off before it reaches the address.
-    BeginScissorMode(x, y, ip_x - x - GAP, TEXT_SIZE);
-    text_draw_bold(device->name, x, y, TEXT_SIZE, COLOR_TEXT);
-    EndScissorMode();
+    text_draw_cut(device->name, x, y, ip_x - x - GAP, COLOR_TEXT);
 }
 
-// Draws the heading. When not all devices fit, it tells which ones are shown: "(3-7 of 9)".
-static void draw_heading(const DeviceScreen *screen, const DeviceList *devices)
+// When not all devices fit, tells which ones are shown.
+static void draw_position(const DeviceScreen *screen, const DeviceList *devices)
 {
-    const char *text = "Devices on this network";
     size_t fit = rows_that_fit();
     if (devices->count > fit) {
-        text = TextFormat("%s (%zu-%zu of %zu)", text, screen->first_row + 1,
-                          screen->first_row + fit, devices->count);
+        text_draw(TextFormat("%zu-%zu of %zu", screen->first_row + 1, screen->first_row + fit,
+                             devices->count),
+                  (int)list_area().x, LIST_TOP - GAP - TEXT_SIZE, TEXT_SIZE, COLOR_QUIET);
     }
-    text_draw(text, (int)page_area().x, LIST_TOP - GAP - TEXT_SIZE, TEXT_SIZE, COLOR_QUIET);
 }
 
-static void draw_devices(const DeviceScreen *screen, const DeviceList *devices)
+static void draw_empty(void)
 {
+    int x = (int)list_area().x;
+    text_draw_bold("Looking for devices", x, SELF_TOP, TEXT_SIZE, COLOR_TEXT);
+    int y = SELF_TOP + TEXT_SIZE + TEXT_GAP;
+    text_draw("Open Patchcord on the other computer too.", x, y, TEXT_SIZE, COLOR_QUIET);
+    text_draw("Both must use the same network.", x, y + TEXT_SIZE + TEXT_GAP, TEXT_SIZE,
+              COLOR_QUIET);
+}
+
+// Draws this computer, the devices, and the cable to the selected one.
+static void draw_devices(const DeviceScreen *screen, const DeviceList *devices,
+                         const char *own_name)
+{
+    Rectangle self = {page_area().x, SELF_TOP, SELF_WIDTH, SELF_HEIGHT};
+    int x = (int)self.x + SELF_PADDING;
+    int y = SELF_TOP + SELF_PADDING;
+    box_fill(self, BOX_RADIUS, COLOR_BOX);
+    text_draw("This computer", x, y, TEXT_SIZE, COLOR_QUIET);
+    text_draw_cut(own_name, x, y + TEXT_SIZE + TEXT_GAP, SELF_WIDTH - 2 * SELF_PADDING, COLOR_TEXT);
+
+    Vector2 start = {self.x + SELF_WIDTH, SELF_TOP + self.height / 2};
     size_t selected = device_list_selected(devices);
     for (size_t i = screen->first_row; i < devices->count; i++) {
         Rectangle row;
@@ -171,32 +245,42 @@ static void draw_devices(const DeviceScreen *screen, const DeviceList *devices)
             draw_row(&devices->items[i].device, row, i == selected);
         }
     }
-    if (devices->count == 0) {
-        text_draw("Looking for devices. Open Patchcord on the other one too.", (int)page_area().x,
-                  LIST_TOP, TEXT_SIZE, COLOR_QUIET);
+    Rectangle row;
+    if (selected < devices->count && find_row(screen, selected, &row)) {
+        cable_draw(start, socket_of(row));
+    } else if (devices->count == 0) {
+        cable_draw_loose(start);
+        draw_empty();
+    } else {
+        cable_draw_socket(start);
     }
 }
 
 // Draws the field for an address, with its label above and the hint next to it.
 static void draw_address(const DeviceScreen *screen)
 {
-    int y = GetScreenHeight() - MARGIN - FIELD_HEIGHT;
-    text_draw("Not listed? Type its IP address and press Enter to connect.", (int)page_area().x,
-              y - GAP - TEXT_SIZE, TEXT_SIZE, COLOR_QUIET);
-    text_field_draw((Rectangle){page_area().x, (float)y, FIELD_WIDTH, FIELD_HEIGHT},
-                    screen->typed.text, TEXT_SIZE);
+    Rectangle field = address_field();
+    text_draw("Device not listed? Type its IP address", (int)field.x,
+              (int)field.y - LABEL_GAP - TEXT_SIZE, TEXT_SIZE, COLOR_TEXT);
+    text_field_draw(field, screen->typed.text, TEXT_SIZE);
+    Button connect = address_button();
+    button_draw(&connect, true);
     if (screen->hint != NULL) {
-        int text_y = y + (FIELD_HEIGHT - TEXT_SIZE) / 2;
-        text_draw(screen->hint, (int)page_area().x + FIELD_WIDTH + 2 * GAP, text_y, TEXT_SIZE,
-                  COLOR_ERROR);
+        box_outline(field, BOX_RADIUS, 2, COLOR_ERROR);
+        text_draw(screen->hint, (int)(connect.box.x + connect.box.width) + GAP,
+                  (int)field.y + (FIELD_HEIGHT - TEXT_SIZE) / 2, TEXT_SIZE, COLOR_ERROR);
     }
 }
 
-void device_screen_draw(const DeviceScreen *screen, const DeviceList *devices)
+void device_screen_draw(const DeviceScreen *screen, const DeviceList *devices, const char *own_name)
 {
-    Button button = connect_button();
-    button_draw(&button, device_list_selected(devices) < devices->count);
-    draw_heading(screen, devices);
-    draw_devices(screen, devices);
+    size_t selected = device_list_selected(devices);
+    text_draw("Choose a device to connect", (int)page_area().x, MARGIN, HEADING_SIZE, COLOR_TEXT);
+    draw_position(screen, devices);
+    draw_devices(screen, devices, own_name);
+    if (selected < devices->count) {
+        Button connect = connect_button(devices);
+        button_draw(&connect, true);
+    }
     draw_address(screen);
 }

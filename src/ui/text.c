@@ -38,9 +38,10 @@ static const LetterRange LETTERS[] = {
 // A line is this part of the text size higher than the text.
 #define LINE_SPACE_PART 4
 
-static Font small_font; // All letters, for TEXT_SIZE.
-static Font bold_font;  // The same in bold.
-static Font large_font; // Only English, for our own headlines and the codes.
+static Font small_font;   // All letters, for TEXT_SIZE.
+static Font bold_font;    // The same in bold.
+static Font heading_font; // Bold, for HEADING_SIZE.
+static Font large_font;   // Only English, for our own headlines and the codes.
 
 // The font keeps space for accents above and below, so its lines are higher than the text size.
 static int line_height(int size)
@@ -70,6 +71,8 @@ void text_load(void)
     int bold_size = (int)sizeof BOLD_FILE;
     small_font = LoadFontFromMemory(".ttf", REGULAR_FILE, regular_size, small, letters, count);
     bold_font = LoadFontFromMemory(".ttf", BOLD_FILE, bold_size, small, letters, count);
+    heading_font = LoadFontFromMemory(".ttf", BOLD_FILE, bold_size, line_height(HEADING_SIZE),
+                                      letters, count);
     large_font = LoadFontFromMemory(".ttf", BOLD_FILE, bold_size, line_height(LARGE_SIZE), NULL, 0);
     GenTextureMipmaps(&large_font.texture);
     SetTextureFilter(large_font.texture, TEXTURE_FILTER_TRILINEAR);
@@ -79,13 +82,14 @@ void text_unload(void)
 {
     UnloadFont(small_font);
     UnloadFont(bold_font);
+    UnloadFont(heading_font);
     UnloadFont(large_font);
 }
 
 static Font font_for(int size, bool bold)
 {
     if (size > TEXT_SIZE) {
-        return large_font;
+        return size > HEADING_SIZE ? large_font : heading_font;
     }
     return bold ? bold_font : small_font;
 }
@@ -108,17 +112,25 @@ void text_draw_bold(const char *text, int x, int y, int size, Color color)
     draw(font_for(size, true), text, x, y, size, color);
 }
 
-static int width(Font font, const char *text, int size)
+void text_draw_cut(const char *text, int x, int y, int width, Color color)
+{
+    int height = line_height(TEXT_SIZE);
+    BeginScissorMode(x, y - (height - TEXT_SIZE) / 2, width, height);
+    text_draw_bold(text, x, y, TEXT_SIZE, color);
+    EndScissorMode();
+}
+
+static int width_in(Font font, const char *text, int size)
 {
     return (int)MeasureTextEx(font, text, (float)line_height(size), 0).x;
 }
 
 int text_width(const char *text, int size)
 {
-    return width(font_for(size, false), text, size);
+    return width_in(font_for(size, false), text, size);
 }
 
 int text_width_bold(const char *text, int size)
 {
-    return width(font_for(size, true), text, size);
+    return width_in(font_for(size, true), text, size);
 }

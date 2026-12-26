@@ -1,4 +1,4 @@
-// The first screen: the devices on the network, and a field for an address that is missing.
+// The page with the devices on the network, and a field for an address that is missing.
 #pragma once
 
 #include "app/device_list.h"
@@ -15,5 +15,6 @@ typedef struct {
 // selected one, or one with a typed address, which has no id and no name yet.
 bool device_screen_update(DeviceScreen *screen, DeviceList *devices, Device *out);
 
-// Draws the screen between BeginDrawing and EndDrawing.
-void device_screen_draw(const DeviceScreen *screen, const DeviceList *devices);
+// Draws the page between BeginDrawing and EndDrawing. Own_name is the name of this computer.
+void device_screen_draw(const DeviceScreen *screen, const DeviceList *devices,
+                        const char *own_name);
