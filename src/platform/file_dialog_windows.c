@@ -13,14 +13,20 @@
 #define WIDE_TEXT(text) L##text
 #define WIDE(text)      WIDE_TEXT(text)
 
+// How often the thread looks whether our window wants the dialog to close.
+#define CLOSING_EVERY_MS 100
+
 struct FileDialog {
     HWND window;
     FileDialogKind kind;
     atomic_int users; // Our window and the thread. The last one frees it.
     atomic_int state;
-    atomic_ulong thread; // Its number in Windows. 0 until it runs.
+    atomic_bool closing; // Our window no longer wants an answer.
     PathList paths;      // Belongs to the thread until the state changes.
 };
+
+// The dialog of the thread that runs. A timer of Windows cannot carry a pointer.
+static _Thread_local FileDialog *current;
 
 static void release(FileDialog *dialog)
 {
@@ -63,6 +69,35 @@ static bool read_files(FileDialog *dialog, IFileOpenDialog *files)
     return dialog->paths.count > 0;
 }
 
+static BOOL CALLBACK close_window(HWND window, LPARAM data)
+{
+    (void)data;
+    PostMessageW(window, WM_CLOSE, 0, 0);
+    return TRUE;
+}
+
+// Runs on the thread of the dialog while it is open. It asks again and again, because the dialog
+// may still be starting, or show a message of its own.
+static void CALLBACK close_if_unwanted(HWND window, UINT message, UINT_PTR timer, DWORD time)
+{
+    (void)window;
+    (void)message;
+    (void)timer;
+    (void)time;
+    if (atomic_load(&current->closing)) {
+        EnumThreadWindows(GetCurrentThreadId(), close_window, 0);
+    }
+}
+
+// Adds our options to those that Windows sets. One of them keeps the chosen folder from becoming
+// the current one, which would keep a USB stick in use.
+static bool set_options(IFileOpenDialog *files, FILEOPENDIALOGOPTIONS ours)
+{
+    FILEOPENDIALOGOPTIONS options = 0;
+    return SUCCEEDED(IFileOpenDialog_GetOptions(files, &options)) &&
+           SUCCEEDED(IFileOpenDialog_SetOptions(files, options | FOS_NOCHANGEDIR | ours));
+}
+
 // Shows the dialog and waits for the user.
 static FileDialogState ask(FileDialog *dialog)
 {
@@ -78,9 +113,11 @@ static FileDialogState ask(FileDialog *dialog)
                                     (folder ? FOS_PICKFOLDERS | FOS_PATHMUSTEXIST
                                             : FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST);
     const wchar_t *title = folder ? WIDE(FILE_DIALOG_FOLDER_TITLE) : WIDE(FILE_DIALOG_FILES_TITLE);
-    if (SUCCEEDED(IFileOpenDialog_SetOptions(files, options)) &&
+    if (set_options(files, options) && !atomic_load(&dialog->closing) &&
         SUCCEEDED(IFileOpenDialog_SetTitle(files, title))) {
+        UINT_PTR timer = SetTimer(NULL, 0, CLOSING_EVERY_MS, close_if_unwanted);
         HRESULT result = IFileOpenDialog_Show(files, dialog->window);
+        KillTimer(NULL, timer);
         if (FAILED(result) && HRESULT_CODE(result) == ERROR_CANCELLED) {
             state = FILE_DIALOG_CANCELLED;
         } else if (SUCCEEDED(result) && read_files(dialog, files)) {
@@ -94,7 +131,7 @@ static FileDialogState ask(FileDialog *dialog)
 static void *run(void *data)
 {
     FileDialog *dialog = data;
-    atomic_store(&dialog->thread, GetCurrentThreadId());
+    current = dialog;
     FileDialogState state = FILE_DIALOG_FAILED;
     if (SUCCEEDED(CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) {
         state = ask(dialog);
@@ -133,21 +170,12 @@ const PathList *file_dialog_paths(const FileDialog *dialog)
     return &dialog->paths;
 }
 
-static BOOL CALLBACK close_window(HWND window, LPARAM data)
-{
-    (void)data;
-    PostMessageW(window, WM_CLOSE, 0, 0);
-    return TRUE;
-}
-
 void file_dialog_close(FileDialog *dialog)
 {
     if (dialog == NULL) {
         return;
     }
     // Nobody waits here for the thread, so our window never hangs.
-    if (atomic_load(&dialog->state) == FILE_DIALOG_OPEN && atomic_load(&dialog->thread) != 0) {
-        EnumThreadWindows(atomic_load(&dialog->thread), close_window, 0);
-    }
+    atomic_store(&dialog->closing, true);
     release(dialog);
 }
