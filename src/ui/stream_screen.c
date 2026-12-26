@@ -362,6 +362,37 @@ static void update_monitors(StreamScreen *screen, ConnectorThread *thread)
     }
 }
 
+static bool is_full_screen(void)
+{
+    return IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE);
+}
+
+static Button full_screen_button(void)
+{
+    Button stop = stop_button();
+    return button_make((int)(stop.box.x + stop.box.width) + GAP, VIEWER_MARGIN,
+                       is_full_screen() ? "Exit full screen" : "Full screen");
+}
+
+// Covers the whole monitor, or goes back. It stays a normal window without a title, so that a call
+// can still share it.
+static void set_full_screen(StreamScreen *screen, bool full)
+{
+    if (full == is_full_screen()) {
+        return;
+    }
+    if (full) {
+        screen->maximized = IsWindowMaximized();
+        if (screen->maximized) {
+            RestoreWindow(); // Otherwise the large size would stay as the normal one.
+        }
+    }
+    ToggleBorderlessWindowed();
+    if (!full && screen->maximized) {
+        MaximizeWindow();
+    }
+}
+
 static void update_viewer(StreamScreen *screen, ConnectorThread *thread)
 {
     Vector2 moved = GetMouseDelta();
@@ -371,7 +402,10 @@ static void update_viewer(StreamScreen *screen, ConnectorThread *thread)
     bool visible = GetTime() < screen->show_buttons;
     Button back = back_button();
     Button stop = stop_button();
-    if (IsKeyPressed(KEY_ESCAPE) || (visible && button_clicked(&back))) {
+    Button full = full_screen_button();
+    if ((visible && button_clicked(&full)) || (is_full_screen() && IsKeyPressed(KEY_ESCAPE))) {
+        set_full_screen(screen, !is_full_screen());
+    } else if (IsKeyPressed(KEY_ESCAPE) || (visible && button_clicked(&back))) {
         screen->hidden = true;
     } else if (visible && button_clicked(&stop)) {
         connector_thread_end_viewing(thread);
@@ -391,6 +425,9 @@ void stream_screen_update(StreamScreen *screen, const ConnectorStatus *status,
         update_monitors(screen, thread);
     } else if (open) {
         update_page(screen, status, thread);
+    }
+    if (stream_screen_mode(screen, status) != STREAM_SCREEN_VIEWER) {
+        set_full_screen(screen, false); // Only the viewer covers the monitor.
     }
 }
 
@@ -432,6 +469,8 @@ void stream_screen_draw_viewer(const StreamScreen *screen, const ConnectorStatus
         Button stop = stop_button();
         button_draw(&back, true);
         button_draw(&stop, true);
+        Button full = full_screen_button();
+        button_draw(&full, true);
     }
     if (status->receiving.state == FILE_REQUEST_ASKING) {
         // No name and no files, because others may see this window in a call.
@@ -447,6 +486,7 @@ void stream_screen_draw_viewer(const StreamScreen *screen, const ConnectorStatus
 
 void stream_screen_clear(StreamScreen *screen)
 {
+    set_full_screen(screen, false);
     viewer_clear(&screen->viewer);
     screen_close(screen->screen);
     *screen = (StreamScreen){0};

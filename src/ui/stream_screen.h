@@ -16,6 +16,7 @@ typedef struct {
     StreamRequestState sharing;   // As in the last update, to notice changes.
     StreamRequestState viewing;
     const char *notice;  // The last thing that happened. NULL if there is none.
+    bool maximized;      // The window was, before the viewer went to full screen.
     double show_buttons; // Until this time, the viewer shows its buttons.
 } StreamScreen;
 
