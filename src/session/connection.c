@@ -85,10 +85,9 @@ static NetResult send_encrypted(Connection *connection, const ChannelMessage *me
     return result;
 }
 
-// Sends a sign of life if it is time for one.
-static void show_alive(Connection *connection, int64_t now_ms)
+void connection_show_alive(Connection *connection, int64_t now_ms)
 {
-    if (now_ms >= connection->next_alive_ms) {
+    if (connection->state == CONNECTION_OPEN && now_ms >= connection->next_alive_ms) {
         // If there is no room, other messages are in line and show the same.
         send_encrypted(connection, &(ChannelMessage){.kind = ALIVE});
         connection->next_alive_ms = now_ms + CONNECTION_ALIVE_EVERY_MS;
@@ -154,7 +153,7 @@ static NetResult receive_encrypted(Connection *connection, ChannelMessage *out)
 NetResult connection_receive(Connection *connection, ChannelMessage *out, int64_t now_ms)
 {
     for (int i = 0; i < UNSEEN_MAX && connection->state == CONNECTION_OPEN; i++) {
-        show_alive(connection, now_ms);
+        connection_show_alive(connection, now_ms);
         NetResult result = receive_encrypted(connection, out);
         if (result == NET_AGAIN) {
             return result;
@@ -207,7 +206,7 @@ static void update_ending(Connection *connection)
 void connection_update(Connection *connection, int64_t now_ms)
 {
     if (connection->state == CONNECTION_OPEN) {
-        show_alive(connection, now_ms);
+        connection_show_alive(connection, now_ms);
         // A broken link shows up when receiving.
         channel_flush(&connection->channel);
     } else if (connection->state == CONNECTION_ENDING) {

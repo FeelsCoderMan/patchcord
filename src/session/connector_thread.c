@@ -169,6 +169,7 @@ static void free_thread(ConnectorThread *thread)
     queue_destroy(thread->lists);
     queue_destroy(thread->commands);
     queue_destroy(thread->statuses);
+    keep_alive_stop(thread->connector.keep_alive);
     free(thread);
 }
 
@@ -180,12 +181,14 @@ ConnectorThread *connector_thread_start(NetSocket listener, const Device *self,
         return NULL;
     }
     connector_open(&thread->connector, listener, self, rules);
+    thread->connector.keep_alive = keep_alive_start();
     thread->commands = queue_create(sizeof(Command), QUEUE_MAX);
     thread->statuses = queue_create(sizeof(ConnectorStatus), QUEUE_MAX);
     thread->lists = queue_create(sizeof(FileBatch), LISTS_MAX);
     thread->pictures = queue_create(sizeof(VideoPicture), PICTURES_MAX);
-    if (thread->commands == NULL || thread->statuses == NULL || thread->lists == NULL ||
-        thread->pictures == NULL || pthread_create(&thread->thread, NULL, run, thread) != 0) {
+    if (thread->connector.keep_alive == NULL || thread->commands == NULL ||
+        thread->statuses == NULL || thread->lists == NULL || thread->pictures == NULL ||
+        pthread_create(&thread->thread, NULL, run, thread) != 0) {
         free_thread(thread);
         return NULL;
     }

@@ -3,6 +3,7 @@
 
 #include "connection.h"
 #include "file_request.h"
+#include "keep_alive.h"
 #include "stream.h"
 #include "stream_request.h"
 
@@ -71,10 +72,11 @@ typedef struct {
     FileRequests files;
     StreamRequests streams;
     ConnectorStatus status;
-    VideoPicture picture; // The newest one of the stream that we view, until the next update.
-    bool changed;         // The status changed. Whoever reads the status sets this back to false.
-    bool list_arrived;    // The user can now see files.receiving.batch. Set it back to false too.
-    bool picture_arrived; // There is a new picture. Set it back to false too.
+    VideoPicture picture;  // The newest one of the stream that we view, until the next update.
+    bool changed;          // The status changed. Whoever reads the status sets this back to false.
+    bool list_arrived;     // The user can now see files.receiving.batch. Set it back to false too.
+    bool picture_arrived;  // There is a new picture. Set it back to false too.
+    KeepAlive *keep_alive; // May be NULL. Set it after connector_open. The caller stops it.
 
     // The rest is only for connector.c.
     NetSocket listener;

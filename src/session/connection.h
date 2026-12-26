@@ -39,6 +39,7 @@ typedef struct {
     int64_t next_alive_ms;
     bool goodbye_sent;
     bool goodbye_received;
+    struct KeepAlive *keep_alive; // Helps while files are slow, see keep_alive.h. May be NULL.
 } Connection;
 
 // Takes over the socket and the key of an approved pairing, and wipes the pairing.
@@ -62,6 +63,9 @@ NetResult connection_send(Connection *connection, const ChannelMessage *message)
 // Takes the next message. NET_AGAIN means it has not fully arrived, or that it is time for other
 // work first. After any other failure the state tells what happened, and nothing more is received.
 NetResult connection_receive(Connection *connection, ChannelMessage *out, int64_t now_ms);
+
+// Sends a sign of life if it is time for one. connection_update and connection_receive do it too.
+void connection_show_alive(Connection *connection, int64_t now_ms);
 
 // Sends what is in line, shows that this device is still there, and notices a silent one.
 // Call it often, after receiving. Receiving shows it too, so a long transfer is no problem.

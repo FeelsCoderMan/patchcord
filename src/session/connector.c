@@ -184,6 +184,7 @@ static void update_pairing(Connector *connector)
             pause_device(connector, 0); // Our user knows it.
         }
         connection_open(&connector->connection, pairing, clock_now_ms());
+        connector->connection.keep_alive = connector->keep_alive;
         connector->status.code = (Code){0};
         // The address stays, because the responder does not learn it from the request.
         const Device *other = &connector->connection.other;
@@ -217,12 +218,16 @@ void connector_try_file_code(Connector *connector, const char *digits, const Fil
 
 void connector_end_sending(Connector *connector)
 {
+    keep_alive_begin(&connector->connection); // It closes files.
     file_request_end(&connector->files.sending);
+    keep_alive_end(&connector->connection);
 }
 
 void connector_end_receiving(Connector *connector)
 {
+    keep_alive_begin(&connector->connection);
     file_request_end(&connector->files.receiving);
+    keep_alive_end(&connector->connection);
 }
 
 void connector_share(Connector *connector, ScreenSource *screen)
@@ -374,9 +379,13 @@ static bool receive_stream(Connector *connector, const ChannelMessage *message)
 
 static bool receive_message(Connector *connector, const ChannelMessage *message)
 {
-    return stream_requests_is_message(message)
-               ? receive_stream(connector, message)
-               : file_requests_receive(&connector->files, message, clock_now_ms());
+    if (stream_requests_is_message(message)) {
+        return receive_stream(connector, message);
+    }
+    keep_alive_begin(&connector->connection); // It saves files.
+    bool valid = file_requests_receive(&connector->files, message, clock_now_ms());
+    keep_alive_end(&connector->connection);
+    return valid;
 }
 
 static void update_connection(Connector *connector)

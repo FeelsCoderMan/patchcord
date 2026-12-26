@@ -1,5 +1,6 @@
 #include "file_transfer.h"
 
+#include "keep_alive.h"
 #include "message_kind.h"
 
 #include <string.h>
@@ -72,7 +73,9 @@ bool file_transfer_send(FileTransfer *transfer, const FileBatch *batch, Connecti
 {
     for (int i = 0; i < SEND_MAX && !is_all_sent(transfer, batch); i++) {
         if (!transfer->has_message) {
+            keep_alive_begin(connection);
             make_message(transfer, batch);
+            keep_alive_end(connection);
         }
         if (connection_send(connection, &transfer->message) != NET_OK) {
             return false;
