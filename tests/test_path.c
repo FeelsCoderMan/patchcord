@@ -37,6 +37,30 @@ static void test_open_new(void)
     CHECK(path_open_new("missing/new.txt") == NULL);
 }
 
+// With the folder in front, these names pass the 260 characters that Windows normally allows.
+static void test_long_names(void)
+{
+    char first[245];
+    char second[245];
+    memset(first, 'a', sizeof first - 1);
+    memset(second, 'b', sizeof second - 1);
+    first[sizeof first - 1] = '\0';
+    second[sizeof second - 1] = '\0';
+    path_remove(first); // From an earlier run.
+    path_remove(second);
+
+    FILE *file = path_open_new(first);
+    CHECK(file != NULL && fclose(file) == 0);
+    write_file(first, "hello");
+    CHECK(path_rename_new(first, second) == PATH_OK);
+    uint64_t size = 0;
+    CHECK(!path_file_size(first, &size));
+    CHECK(path_file_size(second, &size) && size == 5);
+    write_file(first, "other");
+    CHECK(path_rename_new(first, second) == PATH_EXISTS);
+    CHECK(path_remove(first) && path_remove(second));
+}
+
 static void test_file_info(void)
 {
     uint64_t size = 0;
@@ -125,6 +149,7 @@ int main(void)
 {
     test_open();
     test_open_new();
+    test_long_names();
     test_file_info();
     test_downloads();
     return 0;

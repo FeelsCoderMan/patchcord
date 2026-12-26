@@ -95,7 +95,8 @@ else ifeq ($(TARGET),windows)
     # winpthread goes into the app itself, so it needs no DLL next to it.
     LDFLAGS      := -fuse-ld=lld -l:libwinpthread.a -lws2_32 -lshell32 -lole32 -luuid
     APP_LDFLAGS  := -mwindows -lopengl32 -lgdi32 -lwinmm
-    RAYLIB_FLAGS := PLATFORM_OS=WINDOWS AR=llvm-ar
+    # raylib cuts the paths of dropped files at 260 bytes here. This is PATH_SIZE in path.h.
+    RAYLIB_FLAGS := PLATFORM_OS=WINDOWS AR=llvm-ar CUSTOM_CFLAGS=-DMAX_FILEPATH_LENGTH=4096
     VPX_FLAGS    += --target=x86_64-win64-gcc
 
     ifeq ($(HOST),linux)
