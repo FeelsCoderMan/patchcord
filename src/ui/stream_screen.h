@@ -30,9 +30,9 @@ typedef enum {
 StreamScreenMode stream_screen_mode(const StreamScreen *screen, const ConnectorStatus *status);
 
 // Takes new pictures, and handles the mouse and the keyboard. True if the files must not handle
-// them too in this frame.
+// them too in this frame. If another page is open, only the viewer handles them.
 bool stream_screen_update(StreamScreen *screen, const ConnectorStatus *status,
-                          ConnectorThread *thread);
+                          ConnectorThread *thread, bool open);
 
 // These draw between BeginDrawing and EndDrawing.
 void stream_screen_draw_bar(const StreamScreen *screen, const ConnectorStatus *status);

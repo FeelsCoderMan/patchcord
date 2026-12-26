@@ -30,6 +30,10 @@ void device_list_remove_silent(DeviceList *list, int64_t now_ms);
 // Selects the device at a place in the list.
 void device_list_select(DeviceList *list, size_t place);
 
+// Selects a device by itself. Adds it if it is missing, because a connection can also come from a
+// device that this one does not find.
+void device_list_select_device(DeviceList *list, const Device *device);
+
 // Returns the place of the selected device, or count if none is selected.
 size_t device_list_selected(const DeviceList *list);
 

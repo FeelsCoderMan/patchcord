@@ -140,6 +140,11 @@ static Button connect_button(const DeviceList *devices)
     return button_with_look(button, BUTTON_MAIN);
 }
 
+static Button disconnect_button(const DeviceList *devices)
+{
+    return list_button(devices, "Disconnect");
+}
+
 static Rectangle address_field(void)
 {
     return (Rectangle){page_area().x, (float)(GetScreenHeight() - MARGIN - FIELD_HEIGHT),
@@ -186,23 +191,31 @@ bool device_screen_update(DeviceScreen *screen, DeviceList *devices, Device *out
     return true;
 }
 
+bool device_screen_update_connected(DeviceScreen *screen, const DeviceList *devices)
+{
+    update_scroll(screen, devices);
+    Button button = disconnect_button(devices);
+    return button_clicked(&button);
+}
+
 static Vector2 socket_of(Rectangle row)
 {
     return (Vector2){row.x + SOCKET_X, row.y + row.height / 2};
 }
 
-// Draws one device: its name on the left and its address on the right.
-static void draw_row(const Device *device, Rectangle row, bool selected)
+// Draws one device: its name on the left, and its address or "Connected" on the right.
+static void draw_row(const Device *device, Rectangle row, bool selected, bool connected)
 {
     box_draw_row(row, selected);
     cable_draw_socket(socket_of(row));
     NetIpText ip = net_ip_to_text(device->address.ip);
+    const char *detail = selected && connected ? "Connected" : ip.text;
     int x = (int)row.x + NAME_X;
     int y = (int)row.y + (ROW_HEIGHT - TEXT_SIZE) / 2;
-    int ip_x = (int)(row.x + row.width) - ROW_PADDING - text_width(ip.text, TEXT_SIZE);
-    text_draw(ip.text, ip_x, y, TEXT_SIZE, COLOR_QUIET);
+    int detail_x = (int)(row.x + row.width) - ROW_PADDING - text_width(detail, TEXT_SIZE);
+    text_draw(detail, detail_x, y, TEXT_SIZE, COLOR_QUIET);
     // A long name is cut off before it reaches the address.
-    text_draw_cut(device->name, x, y, ip_x - x - GAP, COLOR_TEXT);
+    text_draw_cut(device->name, x, y, detail_x - x - GAP, COLOR_TEXT);
 }
 
 // When not all devices fit, tells which ones are shown.
@@ -228,7 +241,7 @@ static void draw_empty(void)
 
 // Draws this computer, the devices, and the cable to the selected one.
 static void draw_devices(const DeviceScreen *screen, const DeviceList *devices,
-                         const char *own_name)
+                         const char *own_name, bool connected)
 {
     Rectangle self = {page_area().x, SELF_TOP, SELF_WIDTH, SELF_HEIGHT};
     int x = (int)self.x + SELF_PADDING;
@@ -242,7 +255,7 @@ static void draw_devices(const DeviceScreen *screen, const DeviceList *devices,
     for (size_t i = screen->first_row; i < devices->count; i++) {
         Rectangle row;
         if (find_row(screen, i, &row)) {
-            draw_row(&devices->items[i].device, row, i == selected);
+            draw_row(&devices->items[i].device, row, i == selected, connected);
         }
     }
     Rectangle row;
@@ -272,12 +285,25 @@ static void draw_address(const DeviceScreen *screen)
     }
 }
 
-void device_screen_draw(const DeviceScreen *screen, const DeviceList *devices, const char *own_name)
+void device_screen_draw(const DeviceScreen *screen, const DeviceList *devices, const char *own_name,
+                        bool connected)
 {
     size_t selected = device_list_selected(devices);
-    text_draw("Choose a device to connect", (int)page_area().x, MARGIN, HEADING_SIZE, COLOR_TEXT);
+    const char *heading = "Choose a device to connect";
+    if (connected) {
+        heading = TextFormat("Connected to %s", devices->items[selected].device.name);
+    }
+    text_draw(heading, (int)page_area().x, MARGIN, HEADING_SIZE, COLOR_TEXT);
     draw_position(screen, devices);
-    draw_devices(screen, devices, own_name);
+    draw_devices(screen, devices, own_name, connected);
+    if (connected) {
+        Button disconnect = disconnect_button(devices);
+        const char *why = "Disconnect first to choose another device";
+        button_draw(&disconnect, true);
+        text_draw(why, (int)disconnect.box.x - 2 * GAP - text_width(why, TEXT_SIZE),
+                  (int)disconnect.box.y + (BUTTON_HEIGHT - TEXT_SIZE) / 2, TEXT_SIZE, COLOR_QUIET);
+        return;
+    }
     if (selected < devices->count) {
         Button connect = connect_button(devices);
         button_draw(&connect, true);

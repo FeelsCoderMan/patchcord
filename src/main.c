@@ -22,6 +22,7 @@ typedef struct {
     ConnectorThread *connector; // Also NULL then.
     ConnectorStatus status;
     DeviceList devices;
+    Page page;
     char name[DEVICE_NAME_SIZE]; // Of this computer.
     DeviceScreen device_screen;
     ConnectionScreen connection_screen;
@@ -66,15 +67,61 @@ static void update_network(App *app)
     }
 }
 
-// Handles the mouse and the keyboard on the screen that is open.
+static bool is_viewing(const App *app)
+{
+    return app->status.state == CONNECTOR_CONNECTED &&
+           stream_screen_mode(&app->stream_screen, &app->status) == STREAM_SCREEN_VIEWER;
+}
+
+static Column make_column(const App *app)
+{
+    const ConnectorStatus *status = &app->status;
+    bool connected = status->state == CONNECTOR_CONNECTED;
+    Column column = {.selected = connected ? app->page : PAGE_DEVICES, .connected = connected};
+    column.waiting[PAGE_FILES] = connected && app->page != PAGE_FILES &&
+                                 (status->receiving.state == FILE_REQUEST_ASKING ||
+                                  status->viewing.state == STREAM_REQUEST_ASKING);
+    return column;
+}
+
+// All devices, with the connected one selected.
+static DeviceList connected_devices(const App *app)
+{
+    DeviceList devices = app->devices;
+    device_list_select_device(&devices, &app->status.other);
+    return devices;
+}
+
+static void update_connected(App *app)
+{
+    if (!is_viewing(app)) {
+        Column column = make_column(app);
+        Page page = column_update(&column);
+        if (page != app->page) {
+            app->page = page;
+            return; // The click was only for the column.
+        }
+    }
+    bool files_open = app->page == PAGE_FILES;
+    if (!stream_screen_update(&app->stream_screen, &app->status, app->connector, files_open)) {
+        file_screen_update(&app->file_screen, &app->status, app->connector);
+    }
+    if (!files_open && !is_viewing(app)) {
+        DeviceList devices = connected_devices(app);
+        if (device_screen_update_connected(&app->device_screen, &devices)) {
+            connector_thread_end(app->connector);
+        }
+    }
+}
+
+// Handles the mouse and the keyboard on the page that is open.
 static void update_screen(App *app)
 {
     if (app->status.state == CONNECTOR_CONNECTED) {
-        if (!stream_screen_update(&app->stream_screen, &app->status, app->connector)) {
-            file_screen_update(&app->file_screen, &app->status, app->connector);
-        }
+        update_connected(app);
         return;
     }
+    app->page = PAGE_FILES; // For the next connection.
     file_screen_clear(&app->file_screen);
     stream_screen_clear(&app->stream_screen);
     if (app->status.state == CONNECTOR_IDLE) {
@@ -109,6 +156,12 @@ static void draw_title(void)
 
 static void draw_connected(const App *app)
 {
+    if (app->page == PAGE_DEVICES) {
+        DeviceList devices = connected_devices(app);
+        device_screen_draw(&app->device_screen, &devices, app->name, true);
+        return;
+    }
+    draw_title();
     StreamScreenMode mode = stream_screen_mode(&app->stream_screen, &app->status);
     if (mode == STREAM_SCREEN_CODES) {
         stream_screen_draw_codes(&app->stream_screen, &app->status, clock_now_ms());
@@ -123,23 +176,21 @@ static void draw_connected(const App *app)
 static void draw(const App *app)
 {
     BeginDrawing();
-    if (app->status.state == CONNECTOR_CONNECTED &&
-        stream_screen_mode(&app->stream_screen, &app->status) == STREAM_SCREEN_VIEWER) {
+    if (is_viewing(app)) {
         stream_screen_draw_viewer(&app->stream_screen, &app->status);
         EndDrawing();
         return;
     }
     ClearBackground(COLOR_BACKGROUND);
-    bool connected = app->status.state == CONNECTOR_CONNECTED;
-    column_draw(&(Column){connected ? PAGE_FILES : PAGE_DEVICES, connected});
+    Column column = make_column(app);
+    column_draw(&column);
     if (app->connector == NULL) {
         draw_title();
         text_draw("Cannot use the network. Is Patchcord already open?", (int)page_area().x,
                   2 * MARGIN + TITLE_SIZE, TEXT_SIZE, COLOR_TEXT);
     } else if (app->status.state == CONNECTOR_IDLE) {
-        device_screen_draw(&app->device_screen, &app->devices, app->name);
+        device_screen_draw(&app->device_screen, &app->devices, app->name, false);
     } else if (app->status.state == CONNECTOR_CONNECTED) {
-        draw_title();
         draw_connected(app);
     } else {
         draw_title();

@@ -10,6 +10,7 @@
 #define ROW_HEIGHT 44
 #define ROW_STEP   50
 #define PADDING    16
+#define DOT_RADIUS 6
 
 static const char *const NAMES[PAGE_COUNT] = {
     [PAGE_DEVICES] = "Devices",
@@ -26,6 +27,21 @@ static bool can_open(const Column *column, int page)
     return column->connected || page == PAGE_DEVICES;
 }
 
+static bool is_hovered(const Column *column, int page)
+{
+    return can_open(column, page) && CheckCollisionPointRec(GetMousePosition(), row_box(page));
+}
+
+Page column_update(const Column *column)
+{
+    for (int page = 0; page < PAGE_COUNT; page++) {
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && is_hovered(column, page)) {
+            return (Page)page;
+        }
+    }
+    return column->selected;
+}
+
 static void draw_row(const Column *column, int page)
 {
     Rectangle row = row_box(page);
@@ -35,7 +51,14 @@ static void draw_row(const Column *column, int page)
         box_fill(row, BOX_RADIUS, COLOR_FILL);
         text_draw_bold(NAMES[page], x, y, TEXT_SIZE, COLOR_TEXT);
     } else {
+        if (is_hovered(column, page)) {
+            box_outline(row, BOX_RADIUS, 1, COLOR_BORDER);
+        }
         text_draw(NAMES[page], x, y, TEXT_SIZE, can_open(column, page) ? COLOR_TEXT : COLOR_BORDER);
+    }
+    if (column->waiting[page]) {
+        Vector2 dot = {row.x + row.width - PADDING, row.y + row.height / 2};
+        DrawCircleV(dot, DOT_RADIUS, COLOR_ACCENT);
     }
 }
 

@@ -320,12 +320,16 @@ static bool update_bar(StreamScreen *screen, const ConnectorStatus *status, Conn
 }
 
 bool stream_screen_update(StreamScreen *screen, const ConnectorStatus *status,
-                          ConnectorThread *thread)
+                          ConnectorThread *thread, bool open)
 {
     notice_changes(screen, status);
     update_screen_choice(screen, status, thread);
     take_pictures(screen, thread);
-    switch (stream_screen_mode(screen, status)) {
+    StreamScreenMode mode = stream_screen_mode(screen, status);
+    if (!open && mode != STREAM_SCREEN_VIEWER) {
+        return true;
+    }
+    switch (mode) {
     case STREAM_SCREEN_CODES:
         update_codes(screen, status, thread);
         return true;

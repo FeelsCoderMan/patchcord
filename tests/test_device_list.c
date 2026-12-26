@@ -80,11 +80,30 @@ static void test_select(void)
     CHECK(device_list_selected(&list) == 0);
 }
 
+static void test_select_device(void)
+{
+    DeviceList list = {0};
+    update(&list, DISCOVERY_ASK, 1, 0);
+    update(&list, DISCOVERY_ASK, 2, 0);
+    device_list_select_device(&list, &(Device){.id = 2});
+    CHECK(list.count == 2 && device_list_selected(&list) == 1);
+    device_list_select_device(&list, &(Device){.id = 3});
+    CHECK(list.count == 3 && device_list_selected(&list) == 2);
+
+    // It always finds room.
+    for (uint64_t id = 4; id <= DEVICE_LIST_MAX; id++) {
+        update(&list, DISCOVERY_ASK, id, 0);
+    }
+    device_list_select_device(&list, &(Device){.id = DEVICE_LIST_MAX + 1});
+    CHECK(list.count == DEVICE_LIST_MAX && device_list_selected(&list) == DEVICE_LIST_MAX - 1);
+}
+
 int main(void)
 {
     test_join_and_leave();
     test_silent();
     test_full();
     test_select();
+    test_select_device();
     return 0;
 }

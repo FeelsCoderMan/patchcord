@@ -56,6 +56,20 @@ void device_list_select(DeviceList *list, size_t place)
     }
 }
 
+void device_list_select_device(DeviceList *list, const Device *device)
+{
+    size_t place = find(list, device->id);
+    if (place == list->count) {
+        if (list->count == DEVICE_LIST_MAX) {
+            place--; // The last one makes room.
+        } else {
+            list->count++;
+        }
+        list->items[place] = (ListedDevice){.device = *device};
+    }
+    device_list_select(list, place);
+}
+
 size_t device_list_selected(const DeviceList *list)
 {
     return list->has_selection ? find(list, list->selected_id) : list->count;
