@@ -5,6 +5,7 @@
 #include "code_view.h"
 #include "file_screen.h"
 #include "monitor_picker.h"
+#include "page.h"
 #include "style.h"
 #include "text.h"
 #include "text_field.h"
@@ -15,7 +16,7 @@
 #define PANEL_TOP       130
 #define PANEL_HEIGHT    230
 #define CODE_SIZE       60
-#define FIELD_WIDTH     200
+#define FIELD_WIDTH     170
 #define FIELD_HEIGHT    50
 #define FIELD_TEXT_SIZE 40
 // How long the buttons of the viewer stay after the mouse moved.
@@ -96,8 +97,9 @@ static Button stop_button(void)
 // Our code is on the left, the field for the other one on the right.
 static Rectangle panel_box(bool right)
 {
-    float width = (float)(GetScreenWidth() - 2 * MARGIN - 2 * GAP) / 2;
-    float x = right ? MARGIN + width + 2 * GAP : MARGIN;
+    Rectangle area = page_area();
+    float width = (area.width - 2 * GAP) / 2;
+    float x = right ? area.x + width + 2 * GAP : area.x;
     return (Rectangle){x, PANEL_TOP, width, PANEL_HEIGHT};
 }
 
@@ -349,7 +351,7 @@ void stream_screen_draw_bar(const StreamScreen *screen, const ConnectorStatus *s
         button_draw(&open, true);
     }
     if (screen->notice != NULL) {
-        int x = GetScreenWidth() - MARGIN - text_width(screen->notice, TEXT_SIZE);
+        int x = (int)page_right((float)text_width(screen->notice, TEXT_SIZE));
         text_draw(screen->notice, x, NOTICE_TOP, TEXT_SIZE, COLOR_TEXT);
     }
 }

@@ -5,6 +5,7 @@
 #include "code_view.h"
 #include "file_list.h"
 #include "platform/path.h"
+#include "page.h"
 #include "style.h"
 #include "text.h"
 #include "text_field.h"
@@ -14,7 +15,7 @@
 #define DEVICE_TOP      95
 #define PANEL_TOP       130
 #define CODE_SIZE       60
-#define FIELD_WIDTH     200
+#define FIELD_WIDTH     170
 #define FIELD_HEIGHT    50
 #define FIELD_TEXT_SIZE 40
 #define BAR_HEIGHT      12
@@ -44,9 +45,10 @@ static int height_above_list(FileRequestState state, FileRequestState with_code)
 // Makes the left or the right half. The list starts lower if something is above it.
 static Panel make_panel(bool right, int above_list)
 {
-    float width = (float)(GetScreenWidth() - 2 * MARGIN - 2 * GAP) / 2;
+    Rectangle area = page_area();
+    float width = (area.width - 2 * GAP) / 2;
     float height = (float)(GetScreenHeight() - PANEL_TOP - MARGIN);
-    Panel panel = {.box = {MARGIN, PANEL_TOP, width, height}};
+    Panel panel = {.box = {area.x, PANEL_TOP, width, height}};
     if (right) {
         panel.box.x += width + 2 * GAP;
     }
@@ -74,7 +76,7 @@ static Panel receiving_panel(const ConnectorStatus *status)
 Button file_screen_disconnect_button(void)
 {
     Button button = button_make(0, MARGIN, "Disconnect");
-    button.box.x = (float)(GetScreenWidth() - MARGIN) - button.box.width;
+    button.box.x = page_right(button.box.width);
     return button;
 }
 
@@ -380,8 +382,7 @@ void file_screen_draw(const FileScreen *screen, const ConnectorStatus *status, i
 {
     Button disconnect = file_screen_disconnect_button();
     button_draw(&disconnect, true);
-    NetIpText ip = net_ip_to_text(status->other.address.ip);
-    text_draw(TextFormat("Connected to %s  (%s)", status->other.name, ip.text), MARGIN, DEVICE_TOP,
+    text_draw(TextFormat("Connected to %s", status->other.name), (int)page_area().x, DEVICE_TOP,
               TEXT_SIZE, COLOR_QUIET);
     draw_sending(screen, status, now_ms);
     draw_receiving(screen, status, now_ms);

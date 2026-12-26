@@ -2,6 +2,7 @@
 
 #include "box.h"
 #include "button.h"
+#include "page.h"
 #include "style.h"
 #include "text.h"
 
@@ -13,15 +14,15 @@
 
 static Rectangle row_box(int place)
 {
-    return (Rectangle){MARGIN, (float)(LIST_TOP + place * ROW_STEP),
-                       (float)(GetScreenWidth() - 2 * MARGIN), ROW_HEIGHT};
+    return (Rectangle){page_area().x, (float)(LIST_TOP + place * ROW_STEP), page_area().width,
+                       ROW_HEIGHT};
 }
 
 // The buttons are at the top right, next to the title.
 static Button share_button(void)
 {
     Button button = button_make(0, MARGIN, "Share screen");
-    button.box.x = (float)(GetScreenWidth() - MARGIN) - button.box.width;
+    button.box.x = page_right(button.box.width);
     return button_with_look(button, BUTTON_MAIN);
 }
 
@@ -73,7 +74,8 @@ static void draw_row(const ScreenMonitor *monitor, int place, bool selected)
 
 void monitor_picker_draw(const ScreenMonitors *monitors, int selected)
 {
-    text_draw("Which monitor do you want to share?", MARGIN, HEADING_TOP, TEXT_SIZE, COLOR_QUIET);
+    text_draw("Which monitor do you want to share?", (int)page_area().x, HEADING_TOP, TEXT_SIZE,
+              COLOR_QUIET);
     for (int i = 0; i < monitors->count; i++) {
         draw_row(&monitors->items[i], i, i == selected);
     }

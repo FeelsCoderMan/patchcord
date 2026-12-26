@@ -1,16 +1,18 @@
 #include "platform/clock.h"
 #include "session/connector_thread.h"
+#include "ui/column.h"
 #include "ui/connection_screen.h"
 #include "ui/device_screen.h"
 #include "ui/file_screen.h"
+#include "ui/page.h"
 #include "ui/stream_screen.h"
 #include "ui/style.h"
 #include "ui/text.h"
 
-#define WINDOW_WIDTH      960
+#define WINDOW_WIDTH      1150
 #define WINDOW_HEIGHT     600
-#define WINDOW_MIN_WIDTH  820
-#define WINDOW_MIN_HEIGHT 500
+#define WINDOW_MIN_WIDTH  900
+#define WINDOW_MIN_HEIGHT 600
 
 // Everything the window shows.
 typedef struct {
@@ -119,9 +121,11 @@ static void draw(const App *app)
         return;
     }
     ClearBackground(COLOR_BACKGROUND);
-    text_draw("Patchcord", MARGIN, MARGIN, TITLE_SIZE, COLOR_TEXT);
+    bool connected = app->status.state == CONNECTOR_CONNECTED;
+    column_draw(&(Column){connected ? PAGE_FILES : PAGE_DEVICES, connected});
+    text_draw("Patchcord", (int)page_area().x, MARGIN, TITLE_SIZE, COLOR_TEXT);
     if (app->connector == NULL) {
-        text_draw("Cannot use the network. Is Patchcord already open?", MARGIN,
+        text_draw("Cannot use the network. Is Patchcord already open?", (int)page_area().x,
                   2 * MARGIN + TITLE_SIZE, TEXT_SIZE, COLOR_TEXT);
     } else if (app->status.state == CONNECTOR_IDLE) {
         device_screen_draw(&app->device_screen, &app->devices);

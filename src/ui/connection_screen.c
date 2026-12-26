@@ -2,6 +2,7 @@
 
 #include "button.h"
 #include "code_view.h"
+#include "page.h"
 #include "style.h"
 #include "text.h"
 #include "text_field.h"
@@ -66,23 +67,28 @@ static bool is_over(ConnectorState state)
     return state > CONNECTOR_CONNECTED;
 }
 
+static int left(void)
+{
+    return (int)page_area().x;
+}
+
 // The only button of this screen, at the bottom left.
 static Button make_button(ConnectorState state)
 {
-    return button_make(MARGIN, GetScreenHeight() - MARGIN - BUTTON_HEIGHT, words_for(state).button);
+    return button_make(left(), GetScreenHeight() - MARGIN - BUTTON_HEIGHT, words_for(state).button);
 }
 
 // The field for the code, at the place where the other device shows it.
 static Rectangle code_field(void)
 {
-    return (Rectangle){MARGIN, CODE_TOP, FIELD_WIDTH, FIELD_HEIGHT};
+    return (Rectangle){(float)left(), CODE_TOP, FIELD_WIDTH, FIELD_HEIGHT};
 }
 
 // Next to the field.
 static Button try_button(void)
 {
     int y = CODE_TOP + (FIELD_HEIGHT - BUTTON_HEIGHT) / 2;
-    return button_with_look(button_make(MARGIN + FIELD_WIDTH + 2 * GAP, y, "Connect"), BUTTON_MAIN);
+    return button_with_look(button_make(left() + FIELD_WIDTH + 2 * GAP, y, "Connect"), BUTTON_MAIN);
 }
 
 static bool is_complete(const ConnectionScreen *screen)
@@ -118,7 +124,7 @@ static void draw_prompt(const ConnectionScreen *screen, const ConnectorStatus *s
 {
     const char *text = status->wrong_code ? "That code is wrong. Try again." : "Type its code.";
     text_draw(TextFormat("%s Seconds left: %d", text, code_seconds_left(&status->code, now_ms)),
-              MARGIN, DETAIL_TOP, TEXT_SIZE, status->wrong_code ? COLOR_ERROR : COLOR_QUIET);
+              left(), DETAIL_TOP, TEXT_SIZE, status->wrong_code ? COLOR_ERROR : COLOR_QUIET);
     text_field_draw(code_field(), screen->digits, FIELD_TEXT_SIZE);
     Button try = try_button();
     button_draw(&try, is_complete(screen));
@@ -127,28 +133,28 @@ static void draw_prompt(const ConnectionScreen *screen, const ConnectorStatus *s
 // Draws the code that the other user must type.
 static void draw_code(const Code *code, int64_t now_ms)
 {
-    text_draw(TextFormat("Seconds left: %d", code_seconds_left(code, now_ms)), MARGIN, DETAIL_TOP,
+    text_draw(TextFormat("Seconds left: %d", code_seconds_left(code, now_ms)), left(), DETAIL_TOP,
               TEXT_SIZE, COLOR_QUIET);
-    code_draw(code, MARGIN, CODE_TOP, CODE_SIZE);
+    code_draw(code, left(), CODE_TOP, CODE_SIZE);
 }
 
 void connection_screen_draw(const ConnectionScreen *screen, const ConnectorStatus *status,
                             int64_t now_ms)
 {
     Words words = words_for(status->state);
-    text_draw(words.headline, MARGIN, HEADLINE_TOP, HEADLINE_SIZE, COLOR_TEXT);
+    text_draw(words.headline, left(), HEADLINE_TOP, HEADLINE_SIZE, COLOR_TEXT);
     NetIpText ip = net_ip_to_text(status->other.address.ip);
     // A device whose address was typed has no name yet.
     const char *device = status->other.name[0] == '\0'
                              ? ip.text
                              : TextFormat("%s  (%s)", status->other.name, ip.text);
-    text_draw_bold(device, MARGIN, DEVICE_TOP, TEXT_SIZE, COLOR_TEXT);
+    text_draw_bold(device, left(), DEVICE_TOP, TEXT_SIZE, COLOR_TEXT);
     if (status->state == CONNECTOR_SHOWING_CODE) {
         draw_code(&status->code, now_ms);
     } else if (status->state == CONNECTOR_ASKING) {
         draw_prompt(screen, status, now_ms);
     } else {
-        text_draw(words.detail, MARGIN, DETAIL_TOP, TEXT_SIZE, COLOR_QUIET);
+        text_draw(words.detail, left(), DETAIL_TOP, TEXT_SIZE, COLOR_QUIET);
     }
     Button button = make_button(status->state);
     button_draw(&button, true);

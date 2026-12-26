@@ -2,6 +2,7 @@
 
 #include "box.h"
 #include "button.h"
+#include "page.h"
 #include "style.h"
 #include "text.h"
 #include "text_field.h"
@@ -18,7 +19,7 @@
 static Rectangle list_area(void)
 {
     int height = GetScreenHeight() - LIST_TOP - FOOTER_HEIGHT;
-    return (Rectangle){MARGIN, LIST_TOP, (float)(GetScreenWidth() - 2 * MARGIN),
+    return (Rectangle){page_area().x, LIST_TOP, page_area().width,
                        (float)(height > ROW_HEIGHT ? height : ROW_HEIGHT)};
 }
 
@@ -106,7 +107,7 @@ static bool submit_address(DeviceScreen *screen, Device *out)
 static Button connect_button(void)
 {
     Button button = button_make(0, MARGIN, "Connect");
-    button.box.x = (float)(GetScreenWidth() - MARGIN) - button.box.width;
+    button.box.x = page_right(button.box.width);
     return button_with_look(button, BUTTON_MAIN);
 }
 
@@ -158,7 +159,7 @@ static void draw_heading(const DeviceScreen *screen, const DeviceList *devices)
         text = TextFormat("%s (%zu-%zu of %zu)", text, screen->first_row + 1,
                           screen->first_row + fit, devices->count);
     }
-    text_draw(text, MARGIN, LIST_TOP - GAP - TEXT_SIZE, TEXT_SIZE, COLOR_QUIET);
+    text_draw(text, (int)page_area().x, LIST_TOP - GAP - TEXT_SIZE, TEXT_SIZE, COLOR_QUIET);
 }
 
 static void draw_devices(const DeviceScreen *screen, const DeviceList *devices)
@@ -171,8 +172,8 @@ static void draw_devices(const DeviceScreen *screen, const DeviceList *devices)
         }
     }
     if (devices->count == 0) {
-        text_draw("Looking for devices. Open Patchcord on the other one too.", MARGIN, LIST_TOP,
-                  TEXT_SIZE, COLOR_QUIET);
+        text_draw("Looking for devices. Open Patchcord on the other one too.", (int)page_area().x,
+                  LIST_TOP, TEXT_SIZE, COLOR_QUIET);
     }
 }
 
@@ -180,13 +181,14 @@ static void draw_devices(const DeviceScreen *screen, const DeviceList *devices)
 static void draw_address(const DeviceScreen *screen)
 {
     int y = GetScreenHeight() - MARGIN - FIELD_HEIGHT;
-    text_draw("Not listed? Type its IP address and press Enter to connect.", MARGIN,
+    text_draw("Not listed? Type its IP address and press Enter to connect.", (int)page_area().x,
               y - GAP - TEXT_SIZE, TEXT_SIZE, COLOR_QUIET);
-    text_field_draw((Rectangle){MARGIN, (float)y, FIELD_WIDTH, FIELD_HEIGHT}, screen->typed.text,
-                    TEXT_SIZE);
+    text_field_draw((Rectangle){page_area().x, (float)y, FIELD_WIDTH, FIELD_HEIGHT},
+                    screen->typed.text, TEXT_SIZE);
     if (screen->hint != NULL) {
         int text_y = y + (FIELD_HEIGHT - TEXT_SIZE) / 2;
-        text_draw(screen->hint, MARGIN + FIELD_WIDTH + 2 * GAP, text_y, TEXT_SIZE, COLOR_ERROR);
+        text_draw(screen->hint, (int)page_area().x + FIELD_WIDTH + 2 * GAP, text_y, TEXT_SIZE,
+                  COLOR_ERROR);
     }
 }
 
