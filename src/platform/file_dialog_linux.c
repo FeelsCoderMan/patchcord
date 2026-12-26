@@ -57,16 +57,18 @@ static int on_response(sd_bus_message *message, void *data, sd_bus_error *error)
     return 0;
 }
 
-static bool request_files(FileDialog *dialog)
+static bool request_files(FileDialog *dialog, FileDialogKind kind)
 {
+    bool folder = kind == FILE_DIALOG_FOLDER;
     // The empty text is our window, which the dialog could stay above.
     return sd_bus_call_method_async(dialog->bus, NULL, PORTAL, PORTAL_PATH,
                                     "org.freedesktop.portal.FileChooser", "OpenFile", on_reply,
-                                    dialog, "ssa{sv}", "", "Choose files to send", 1, "multiple",
-                                    "b", 1) >= 0;
+                                    dialog, "ssa{sv}", "",
+                                    folder ? FILE_DIALOG_FOLDER_TITLE : FILE_DIALOG_FILES_TITLE, 1,
+                                    folder ? "directory" : "multiple", "b", 1) >= 0;
 }
 
-FileDialog *file_dialog_open(void *window)
+FileDialog *file_dialog_open(void *window, FileDialogKind kind)
 {
     (void)window;
     FileDialog *dialog = calloc(1, sizeof *dialog);
@@ -74,7 +76,7 @@ FileDialog *file_dialog_open(void *window)
         return NULL;
     }
     if (sd_bus_open_user(&dialog->bus) < 0 || !portal_listen(dialog->bus, on_response, dialog) ||
-        !request_files(dialog)) {
+        !request_files(dialog, kind)) {
         file_dialog_close(dialog);
         return NULL;
     }

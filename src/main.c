@@ -30,18 +30,8 @@ typedef struct {
     ConnectionScreen connection_screen;
     FileScreen file_screen;
     StreamScreen stream_screen;
-    SettingsScreen settings_screen;
-    Settings settings;
+    FolderChoice folder; // For received files.
 } App;
-
-static void load_settings(App *app)
-{
-    Path folder;
-    if (path_settings_folder(&folder)) {
-        settings_load(&app->settings, folder.text);
-    }
-    app->file_screen.folder = settings_save_folder(&app->settings);
-}
 
 // Starts to look for devices and to accept requests. False if a port is taken.
 static bool start(App *app)
@@ -124,7 +114,7 @@ static bool change_page(App *app)
     }
     app->page = page;
     if (page == PAGE_SETTINGS) {
-        settings_screen_open(&app->settings_screen, &app->settings);
+        folder_choice_refresh(&app->folder);
     }
     return true;
 }
@@ -149,7 +139,7 @@ static void update_connected(App *app)
         return; // It covers the page.
     }
     if (app->page == PAGE_FILES) {
-        file_screen_update(&app->file_screen, &app->status, app->connector);
+        file_screen_update(&app->file_screen, &app->status, app->connector, &app->folder);
     } else if (app->page == PAGE_DEVICES) {
         DeviceList devices = connected_devices(app);
         if (device_screen_update_connected(&app->device_screen, &devices)) {
@@ -215,7 +205,7 @@ static void draw_connected(const App *app)
     if (app->page == PAGE_SCREEN) {
         stream_screen_draw(&app->stream_screen, &app->status, clock_now_ms());
     } else {
-        file_screen_draw(&app->file_screen, &app->status, clock_now_ms());
+        file_screen_draw(&app->file_screen, &app->status, &app->folder, clock_now_ms());
     }
 }
 
@@ -231,7 +221,7 @@ static void draw(const App *app)
     Column column = make_column(app);
     column_draw(&column);
     if (app->page == PAGE_SETTINGS) {
-        settings_screen_draw(&app->settings_screen);
+        settings_screen_draw(&app->folder);
     } else if (app->connector == NULL) {
         draw_title();
         text_draw("Cannot use the network. Is Patchcord already open?", (int)page_area().x,
@@ -257,7 +247,11 @@ int main(void)
     SetWindowMinSize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
     text_load();
     static App app;
-    load_settings(&app);
+    Path settings_folder;
+    if (!path_settings_folder(&settings_folder)) {
+        settings_folder.text[0] = '\0'; // Then the user cannot change them.
+    }
+    folder_choice_start(&app.folder, &settings_folder);
     bool network = net_start();
     bool started = network && start(&app);
 
@@ -268,9 +262,14 @@ int main(void)
         } else {
             change_page(&app);
         }
+        folder_choice_update(&app.folder);
+        if (app.page == PAGE_SETTINGS && !is_viewing(&app)) {
+            settings_screen_update(&app.folder);
+        }
         draw(&app);
     }
 
+    folder_choice_stop(&app.folder);
     file_screen_clear(&app.file_screen);
     stream_screen_clear(&app.stream_screen);
     connector_thread_stop(app.connector);

@@ -9,8 +9,13 @@
 #include <stdatomic.h>
 #include <stdlib.h>
 
+// Makes the text of a macro wide.
+#define WIDE_TEXT(text) L##text
+#define WIDE(text)      WIDE_TEXT(text)
+
 struct FileDialog {
     HWND window;
+    FileDialogKind kind;
     atomic_int users; // Our window and the thread. The last one frees it.
     atomic_int state;
     atomic_ulong thread; // Its number in Windows. 0 until it runs.
@@ -67,10 +72,14 @@ static FileDialogState ask(FileDialog *dialog)
         return FILE_DIALOG_FAILED;
     }
     FileDialogState state = FILE_DIALOG_FAILED;
-    // Only real files, because we send what is on the disk.
-    FILEOPENDIALOGOPTIONS options = FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST;
+    bool folder = dialog->kind == FILE_DIALOG_FOLDER;
+    // Only real files and folders, because we need what is on the disk.
+    FILEOPENDIALOGOPTIONS options = FOS_FORCEFILESYSTEM |
+                                    (folder ? FOS_PICKFOLDERS | FOS_PATHMUSTEXIST
+                                            : FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST);
+    const wchar_t *title = folder ? WIDE(FILE_DIALOG_FOLDER_TITLE) : WIDE(FILE_DIALOG_FILES_TITLE);
     if (SUCCEEDED(IFileOpenDialog_SetOptions(files, options)) &&
-        SUCCEEDED(IFileOpenDialog_SetTitle(files, L"Choose files to send"))) {
+        SUCCEEDED(IFileOpenDialog_SetTitle(files, title))) {
         HRESULT result = IFileOpenDialog_Show(files, dialog->window);
         if (FAILED(result) && HRESULT_CODE(result) == ERROR_CANCELLED) {
             state = FILE_DIALOG_CANCELLED;
@@ -96,13 +105,14 @@ static void *run(void *data)
     return NULL;
 }
 
-FileDialog *file_dialog_open(void *window)
+FileDialog *file_dialog_open(void *window, FileDialogKind kind)
 {
     FileDialog *dialog = calloc(1, sizeof *dialog);
     if (dialog == NULL) {
         return NULL;
     }
     dialog->window = window;
+    dialog->kind = kind;
     atomic_store(&dialog->users, 2);
     pthread_t thread;
     if (pthread_create(&thread, NULL, run, dialog) != 0) {

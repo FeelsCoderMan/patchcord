@@ -1,34 +1,85 @@
 #include "settings_screen.h"
 
 #include "box.h"
+#include "button.h"
 #include "page.h"
 #include "style.h"
 #include "text.h"
 
 #define BOX_TOP       112
-#define BOX_HEIGHT    152
+#define BOX_HEIGHT    178
 #define BOX_PADDING   24
 #define LINE_STEP     26
 #define FIELD_TOP     84
 #define FIELD_HEIGHT  44
 #define FIELD_PADDING 14
+#define STATE_TOP     140
 
-void settings_screen_open(SettingsScreen *screen, const Settings *settings)
+// Where everything about the folder is.
+typedef struct {
+    Rectangle box;
+    int x;
+    Rectangle field;
+    Button choose;
+    Button downloads;
+} FolderBox;
+
+static FolderBox make_folder_box(void)
 {
-    screen->folder = settings_save_folder(settings);
-    screen->folder_state = save_folder_check(screen->folder.text);
+    Rectangle page = page_area();
+    FolderBox box = {.box = {page.x, BOX_TOP, page.width, BOX_HEIGHT}};
+    box.x = (int)page.x + BOX_PADDING;
+    int y = BOX_TOP + FIELD_TOP;
+    int button_y = y + (FIELD_HEIGHT - BUTTON_HEIGHT) / 2;
+    box.downloads = button_make(0, button_y, "Use Downloads");
+    box.downloads.box.x = page_right(box.downloads.box.width) - BOX_PADDING;
+    box.choose = button_make(0, button_y, "Choose folder");
+    box.choose.box.x = box.downloads.box.x - GAP - box.choose.box.width;
+    float width = box.choose.box.x - GAP - (float)box.x;
+    box.field = (Rectangle){(float)box.x, (float)y, width, FIELD_HEIGHT};
+    return box;
 }
 
-static const char *folder_words(const SettingsScreen *screen)
+static bool is_downloads(const FolderChoice *folder)
 {
-    switch (screen->folder_state) {
-    case SAVE_FOLDER_MISSING:
-        return screen->folder.text[0] == '\0' ? "Your Downloads folder is missing"
-                                              : "This folder no longer exists";
-    case SAVE_FOLDER_REFUSED:
-        return "Patchcord cannot save files here";
+    return folder->settings.folder.text[0] == '\0';
+}
+
+void settings_screen_update(FolderChoice *folder)
+{
+    FolderBox box = make_folder_box();
+    if (button_clicked(&box.choose)) {
+        folder_choice_ask(folder, GetWindowHandle());
+    } else if (!is_downloads(folder) && button_clicked(&box.downloads)) {
+        folder_choice_set(folder, "");
+    }
+}
+
+// Tells why the last choice did not work. NULL if it did.
+static const char *problem_words(FolderProblem problem)
+{
+    switch (problem) {
+    case FOLDER_PROBLEM_NO_DIALOG:
+        return "The dialog did not open";
+    case FOLDER_PROBLEM_REFUSED:
+        return "Patchcord cannot save files in that folder. Choose another one";
+    case FOLDER_PROBLEM_NOT_SAVED:
+        return "Patchcord cannot save this setting";
     default:
-        return "New files from other devices are saved here";
+        return NULL;
+    }
+}
+
+static const char *state_words(const FolderChoice *folder)
+{
+    switch (folder->state) {
+    case SAVE_FOLDER_MISSING:
+        return is_downloads(folder) ? "Your Downloads folder is missing. Choose another one"
+                                    : "This folder no longer exists. Choose another one";
+    case SAVE_FOLDER_REFUSED:
+        return "Patchcord cannot save files here. Choose another one";
+    default:
+        return "Patchcord can save files here";
     }
 }
 
@@ -44,18 +95,27 @@ static void draw_path(const char *path, Rectangle field)
     EndScissorMode();
 }
 
-void settings_screen_draw(const SettingsScreen *screen)
+static void draw_folder(const FolderChoice *folder)
 {
-    Rectangle page = page_area();
-    text_draw("Settings", (int)page.x, MARGIN, HEADING_SIZE, COLOR_TEXT);
-
-    box_fill((Rectangle){page.x, BOX_TOP, page.width, BOX_HEIGHT}, BOX_RADIUS, COLOR_BOX);
-    int x = (int)page.x + BOX_PADDING;
+    FolderBox box = make_folder_box();
+    bool ok = folder->state == SAVE_FOLDER_OK;
     int y = BOX_TOP + BOX_PADDING;
-    text_draw_bold("Folder for received files", x, y, TEXT_SIZE, COLOR_TEXT);
-    Rectangle field = {(float)x, BOX_TOP + FIELD_TOP, page.width - 2 * BOX_PADDING, FIELD_HEIGHT};
-    bool ok = screen->folder_state == SAVE_FOLDER_OK;
-    text_draw(folder_words(screen), x, y + LINE_STEP, TEXT_SIZE, ok ? COLOR_QUIET : COLOR_ERROR);
-    box_outline(field, BOX_RADIUS, ok ? 1 : 2, ok ? COLOR_BORDER : COLOR_ERROR);
-    draw_path(screen->folder.text, field);
+    box_fill(box.box, BOX_RADIUS, COLOR_BOX);
+    text_draw_bold("Folder for received files", box.x, y, TEXT_SIZE, COLOR_TEXT);
+    text_draw("New files from other devices are saved here", box.x, y + LINE_STEP, TEXT_SIZE,
+              COLOR_QUIET);
+    box_outline(box.field, BOX_RADIUS, ok ? 1 : 2, ok ? COLOR_BORDER : COLOR_ERROR);
+    draw_path(folder->folder.text, box.field);
+    Button choose = button_with_look(box.choose, ok ? BUTTON_PLAIN : BUTTON_MAIN);
+    button_draw(&choose, true);
+    button_draw(&box.downloads, !is_downloads(folder));
+    const char *problem = problem_words(folder->problem);
+    text_draw(problem != NULL ? problem : state_words(folder), box.x, BOX_TOP + STATE_TOP,
+              TEXT_SIZE, ok && problem == NULL ? COLOR_QUIET : COLOR_ERROR);
+}
+
+void settings_screen_draw(const FolderChoice *folder)
+{
+    text_draw("Settings", (int)page_area().x, MARGIN, HEADING_SIZE, COLOR_TEXT);
+    draw_folder(folder);
 }

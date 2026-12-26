@@ -211,7 +211,7 @@ static void update_sending(FileScreen *screen, const ConnectorStatus *status,
     if (screen->chosen.count == 0 || is_all_sent(screen, &status->sending)) {
         Button choose = choose_button(screen, &panel);
         if (screen->dialog == NULL && button_clicked(&choose)) {
-            screen->dialog = file_dialog_open(GetWindowHandle());
+            screen->dialog = file_dialog_open(GetWindowHandle(), FILE_DIALOG_FILES);
             screen->no_dialog = screen->dialog == NULL;
         }
         return;
@@ -248,7 +248,7 @@ static void take_offer(FileScreen *screen, ConnectorThread *thread)
 }
 
 static void update_receiving(FileScreen *screen, const ConnectorStatus *status,
-                             ConnectorThread *thread)
+                             ConnectorThread *thread, const FolderChoice *folder)
 {
     take_offer(screen, thread);
     Panel panel = receiving_panel(status);
@@ -269,8 +269,8 @@ static void update_receiving(FileScreen *screen, const ConnectorStatus *status,
     bool enter = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
     if (strlen(screen->digits) == CODE_LENGTH && (enter || button_clicked(&accept))) {
         FileBatchDigest seen = file_batch_digest(&screen->offered);
-        connector_thread_try_file_code(thread, screen->digits, &seen, &screen->folder);
-        screen->saved_in = screen->folder;
+        connector_thread_try_file_code(thread, screen->digits, &seen, &folder->folder);
+        screen->saved_in = folder->folder;
         screen->digits[0] = '\0';
     } else if (button_clicked(&reject)) {
         connector_thread_end_receiving(thread);
@@ -287,12 +287,13 @@ static void measure(TransferTime *transfer, const FileStatus *files)
     }
 }
 
-void file_screen_update(FileScreen *screen, const ConnectorStatus *status, ConnectorThread *thread)
+void file_screen_update(FileScreen *screen, const ConnectorStatus *status, ConnectorThread *thread,
+                        const FolderChoice *folder)
 {
     measure(&screen->sending_time, &status->sending);
     measure(&screen->receiving_time, &status->receiving);
     update_sending(screen, status, thread);
-    update_receiving(screen, status, thread);
+    update_receiving(screen, status, thread, folder);
     Button disconnect = header_disconnect_button();
     if (button_clicked(&disconnect)) {
         connector_thread_end(thread);
@@ -304,7 +305,7 @@ void file_screen_clear(FileScreen *screen)
     close_dialog(screen);
     file_batch_clear(&screen->chosen);
     file_batch_clear(&screen->offered);
-    *screen = (FileScreen){.folder = screen->folder};
+    *screen = (FileScreen){0};
 }
 
 // The same thing in two lengths. The short one is for a small window or a long name.
@@ -516,8 +517,8 @@ static const char *receiving_ending(const FileScreen *screen, const FileStatus *
     return ending(files, false);
 }
 
-static Words receiving_words(const FileScreen *screen, const ConnectorStatus *status, int width,
-                             int64_t now_ms)
+static Words receiving_words(const FileScreen *screen, const ConnectorStatus *status,
+                             const FolderChoice *folder, int width, int64_t now_ms)
 {
     const FileStatus *files = &status->receiving;
     size_t count = screen->offered.count;
@@ -557,19 +558,20 @@ static Words receiving_words(const FileScreen *screen, const ConnectorStatus *st
     if (why != NULL) {
         return (Words){"Receive files", why, true};
     }
-    if (screen->folder.text[0] == '\0') {
-        return (Words){"Receive files", "There is no folder for them", true};
+    if (folder->state != SAVE_FOLDER_OK) {
+        return (Words){"Receive files", "Choose a folder in Settings", true};
     }
-    const char *name = folder_name(&screen->folder);
+    const char *name = folder_name(&folder->folder);
     return (Words){"Receive files",
                    fitting(TextFormat("Files go to %s", name), "Nothing yet", width), false};
 }
 
-static void draw_receiving(const FileScreen *screen, const ConnectorStatus *status, int64_t now_ms)
+static void draw_receiving(const FileScreen *screen, const ConnectorStatus *status,
+                           const FolderChoice *folder, int64_t now_ms)
 {
     const FileStatus *files = &status->receiving;
     Panel panel = receiving_panel(status);
-    Words words = receiving_words(screen, status, panel.width, now_ms);
+    Words words = receiving_words(screen, status, folder, panel.width, now_ms);
     draw_panel(&panel, &words);
     if (shows_offer(files->state)) {
         file_list_draw(screen->offered_row, &screen->offered, panel.list, files, "Received");
@@ -587,8 +589,9 @@ static void draw_receiving(const FileScreen *screen, const ConnectorStatus *stat
     }
 }
 
-void file_screen_draw(const FileScreen *screen, const ConnectorStatus *status, int64_t now_ms)
+void file_screen_draw(const FileScreen *screen, const ConnectorStatus *status,
+                      const FolderChoice *folder, int64_t now_ms)
 {
     draw_sending(screen, status, now_ms);
-    draw_receiving(screen, status, now_ms);
+    draw_receiving(screen, status, folder, now_ms);
 }
