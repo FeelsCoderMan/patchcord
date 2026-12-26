@@ -30,18 +30,23 @@ static void finish(StreamRequest *request, StreamRequestState state)
     request->state = state;
 }
 
-// Tells whether the request waits for one of the users, or the stream is running.
-static bool is_open(const StreamRequest *request)
+bool stream_request_is_open(StreamRequestState state)
 {
-    return request->state >= STREAM_REQUEST_SHOWING_CODE &&
-           request->state <= STREAM_REQUEST_APPROVED;
+    return state >= STREAM_REQUEST_SHOWING_CODE && state <= STREAM_REQUEST_APPROVED;
 }
 
-bool stream_request_start(StreamRequest *request, const CodeRules *rules, int64_t now_ms)
+static bool is_open(const StreamRequest *request)
 {
+    return stream_request_is_open(request->state);
+}
+
+bool stream_requests_start(StreamRequests *requests, const CodeRules *rules, int64_t now_ms)
+{
+    StreamRequest *request = &requests->sending;
     Code code;
     // Without the end of the last request, the other device would not accept a new one.
-    if (is_open(request) || request->has_waiting || !code_create(&code, rules, now_ms)) {
+    if (is_open(request) || is_open(&requests->receiving) || request->has_waiting ||
+        !code_create(&code, rules, now_ms)) {
         return false;
     }
     request->code = code;
@@ -142,8 +147,9 @@ static bool on_reject(StreamRequest *request, const ChannelMessage *message)
 }
 
 // Responder: the other user wants to share a screen, so our user can decide.
-static bool on_ask(StreamRequest *request, const ChannelMessage *message, int64_t now_ms)
+static bool on_ask(StreamRequests *requests, const ChannelMessage *message, int64_t now_ms)
 {
+    StreamRequest *request = &requests->receiving;
     if (message->size != ASK_SIZE || is_open(request)) {
         return false;
     }
@@ -152,6 +158,14 @@ static bool on_ask(StreamRequest *request, const ChannelMessage *message, int64_
         return false;
     }
     request->number = message->data[0];
+    if (is_open(&requests->sending)) {
+        // Both users asked at the same moment, before either device knew of the other request.
+        if (requests->goes_first || requests->sending.state == STREAM_REQUEST_APPROVED) {
+            send_later(request, MESSAGE_STREAM_REJECT, &request->number, SINGLE_SIZE);
+            return true;
+        }
+        stream_request_end(&requests->sending);
+    }
     request->code = (Code){.expires_ms = now_ms + (int64_t)seconds * 1000};
     request->wrong_code = false;
     request->state = STREAM_REQUEST_ASKING;
@@ -215,7 +229,7 @@ VideoReceiveResult stream_requests_receive(StreamRequests *requests, const Chann
     case MESSAGE_VIDEO_DATA:
         return on_video(receiving, message, out);
     case MESSAGE_STREAM_ASK:
-        valid = on_ask(receiving, message, now_ms);
+        valid = on_ask(requests, message, now_ms);
         break;
     case MESSAGE_STREAM_APPROVED:
         valid = on_approved(receiving);

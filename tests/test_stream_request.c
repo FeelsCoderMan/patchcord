@@ -78,7 +78,7 @@ static void run_until(Pair *pair, const StreamRequest *request, StreamRequestSta
 // Asks to share the screen of one side, until the other user can decide.
 static void ask(Pair *pair, Side *from, Side *to)
 {
-    CHECK(stream_request_start(&from->streams.sending, &RULES, 0));
+    CHECK(stream_requests_start(&from->streams, &RULES, 0));
     CHECK(from->streams.sending.state == STREAM_REQUEST_SHOWING_CODE);
     run_until(pair, &to->streams.receiving, STREAM_REQUEST_ASKING);
     CHECK(to->streams.receiving.code.digits[0] == '\0');
@@ -120,21 +120,26 @@ static void send_frames(Pair *pair, Side *from, Side *to, int count)
 
 static void test_approve(void)
 {
-    // Both directions at once.
     Pair *pair = start_pair();
     ask(pair, &pair->a, &pair->b);
-    ask(pair, &pair->b, &pair->a);
-    CHECK(!stream_request_start(&pair->a.streams.sending, &RULES, 0));
+    CHECK(!stream_requests_start(&pair->b.streams, &RULES, 0)); // Only one device at a time.
+    CHECK(!stream_requests_start(&pair->a.streams, &RULES, 0));
     CHECK(!stream_request_try_code(&pair->b.streams.receiving, "12345"));
     CHECK(!stream_request_try_code(&pair->b.streams.receiving, "12345a"));
     type_wrong_code(&pair->a, &pair->b);
     run_until(pair, &pair->b.streams.receiving, STREAM_REQUEST_ASKING);
     CHECK(pair->b.streams.receiving.wrong_code);
     approve(pair, &pair->a, &pair->b);
-    approve(pair, &pair->b, &pair->a);
     send_frames(pair, &pair->a, &pair->b, 20);
+    CHECK(!stream_requests_start(&pair->a.streams, &RULES, 0));
+    CHECK(!stream_requests_start(&pair->b.streams, &RULES, 0));
+
+    // After it, the other direction works.
+    stream_request_end(&pair->a.streams.sending);
+    run_until(pair, &pair->b.streams.receiving, STREAM_REQUEST_CANCELLED);
+    ask(pair, &pair->b, &pair->a);
+    approve(pair, &pair->b, &pair->a);
     send_frames(pair, &pair->b, &pair->a, 20);
-    CHECK(!stream_request_start(&pair->a.streams.sending, &RULES, 0));
     stop_pair(pair);
 }
 
@@ -182,6 +187,35 @@ static void test_endings(void)
     ask(pair, &pair->a, &pair->b);
     approve(pair, &pair->a, &pair->b);
     send_frames(pair, &pair->a, &pair->b, 5);
+    stop_pair(pair);
+}
+
+// Both users ask before their devices know of each other. The one that goes first stays.
+static void test_same_moment(void)
+{
+    Pair *pair = start_pair();
+    pair->a.streams.goes_first = true;
+    CHECK(stream_requests_start(&pair->a.streams, &RULES, 0));
+    CHECK(stream_requests_start(&pair->b.streams, &RULES, 0));
+    stream_request_update(&pair->a.streams.sending, &pair->a.connection, 0);
+    stream_request_update(&pair->b.streams.sending, &pair->b.connection, 0);
+    run_until(pair, &pair->b.streams.receiving, STREAM_REQUEST_ASKING);
+    for (int i = 0; i < 100; i++) { // What was on its way changes nothing.
+        update(&pair->a, 0);
+        update(&pair->b, 0);
+    }
+    CHECK(pair->a.streams.sending.state == STREAM_REQUEST_SHOWING_CODE);
+    CHECK(pair->a.streams.receiving.state == STREAM_REQUEST_NONE);
+    CHECK(pair->b.streams.sending.state == STREAM_REQUEST_CANCELLED);
+    approve(pair, &pair->a, &pair->b);
+    send_frames(pair, &pair->a, &pair->b, 5);
+
+    // A device that asks although it views our screen is turned away, and the stream goes on.
+    ChannelMessage ask = {.kind = MESSAGE_STREAM_ASK, .size = 3, .data = {9, 0, 60}};
+    pair->a.streams.goes_first = false;
+    CHECK(connection_send(&pair->b.connection, &ask) == NET_OK);
+    send_frames(pair, &pair->a, &pair->b, 5);
+    CHECK(pair->a.streams.receiving.state == STREAM_REQUEST_NONE);
     stop_pair(pair);
 }
 
@@ -239,6 +273,7 @@ int main(void)
     CHECK(net_start());
     test_approve();
     test_endings();
+    test_same_moment();
     test_expired();
     test_bad_messages();
     net_stop();

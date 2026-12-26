@@ -238,7 +238,7 @@ static void reset(Target *target)
     CHECK(file_request_start(&target->files.sending, &batch, &RULES));
     CHECK(code_create(&target->files.sending.code, &RULES, 0));
     target->files.sending.state = FILE_REQUEST_SHOWING_CODE;
-    CHECK(stream_request_start(&target->streams.sending, &RULES, 0));
+    CHECK(stream_requests_start(&target->streams, &RULES, 0));
 }
 
 // Makes a message that is right for its kind, but does not care whether it is the moment for it.

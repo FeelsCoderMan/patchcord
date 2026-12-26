@@ -37,14 +37,21 @@ typedef struct {
     bool has_waiting; // The message in waiting must still be sent.
 } StreamRequest;
 
-// Both directions of one connection. They do not depend on each other.
+// Both directions of one connection. Only one of them can be open at a time.
 typedef struct {
     StreamRequest sending;
     StreamRequest receiving;
+    // Decides which request stays if both users ask at the same moment. True on the device that
+    // asked for the connection, so it differs between the two.
+    bool goes_first;
 } StreamRequests;
 
-// Requester: asks to share the screen. False, and nothing changes, if another request goes on.
-bool stream_request_start(StreamRequest *request, const CodeRules *rules, int64_t now_ms);
+// Tells whether a request waits for one of the users, or its stream is running.
+bool stream_request_is_open(StreamRequestState state);
+
+// Requester: asks to share the screen. False, and nothing changes, if another request goes on in
+// one of the directions.
+bool stream_requests_start(StreamRequests *requests, const CodeRules *rules, int64_t now_ms);
 
 // Responder: tries the digits that the user typed. False if they are not six digits or this is
 // not the moment.

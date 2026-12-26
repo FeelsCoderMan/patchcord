@@ -183,6 +183,7 @@ static void update_pairing(Connector *connector)
         if (pairing->role == CPACE_RESPONDER) {
             pause_device(connector, 0); // Our user knows it.
         }
+        connector->streams.goes_first = pairing->role == CPACE_REQUESTER;
         connection_open(&connector->connection, pairing, clock_now_ms());
         connector->connection.keep_alive = connector->keep_alive;
         connector->status.code = (Code){0};
@@ -233,7 +234,7 @@ void connector_end_receiving(Connector *connector)
 void connector_share(Connector *connector, ScreenSource *screen)
 {
     if (connector->status.state == CONNECTOR_CONNECTED &&
-        stream_request_start(&connector->streams.sending, &connector->rules, clock_now_ms())) {
+        stream_requests_start(&connector->streams, &connector->rules, clock_now_ms())) {
         stream_source_clear(&connector->source);
         connector->source.screen = *screen;
         *screen = (ScreenSource){0};
