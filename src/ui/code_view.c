@@ -7,11 +7,17 @@
 #include <string.h>
 
 #define MS_PER_SECOND 1000
-#define BOX_WIDTH     78
-#define BOX_STEP      (BOX_WIDTH + GAP)
-#define HALF_GAP      20 // Between the halves, and added to GAP.
-#define DIGIT_SIZE    62
-#define ALL_WIDTH     (CODE_LENGTH * BOX_STEP - GAP + HALF_GAP)
+
+typedef struct {
+    int width;
+    int height;
+    int gap;
+    int half_gap; // Between the halves, and added to gap.
+    int digit_size;
+} BoxSizes;
+
+static const BoxSizes LARGE = {78, CODE_BOX_HEIGHT, 10, 20, 62};
+static const BoxSizes SMALL = {36, CODE_SMALL_BOX_HEIGHT, 6, 10, 28};
 
 int code_seconds_left(const Code *code, int64_t now_ms)
 {
@@ -25,18 +31,31 @@ void code_draw(const Code *code, int x, int y, int text_size)
               COLOR_ACCENT);
 }
 
-void code_draw_boxes(const char *digits, int x, int y)
+static void draw_boxes(const char *digits, int x, int y, const BoxSizes *sizes)
 {
     int typed = (int)strlen(digits);
     for (int i = 0; i < CODE_LENGTH; i++) {
-        int left = x - ALL_WIDTH / 2 + i * BOX_STEP + (i < CODE_LENGTH / 2 ? 0 : HALF_GAP);
-        Rectangle box = {(float)left, (float)y, BOX_WIDTH, CODE_BOX_HEIGHT};
+        int left = x + i * (sizes->width + sizes->gap);
+        left += i < CODE_LENGTH / 2 ? 0 : sizes->half_gap;
+        Rectangle box = {(float)left, (float)y, (float)sizes->width, (float)sizes->height};
         box_fill(box, BOX_RADIUS, COLOR_FILL);
         if (i < typed) {
-            text_draw_centered(TextFormat("%c", digits[i]), left + BOX_WIDTH / 2,
-                               y + (CODE_BOX_HEIGHT - DIGIT_SIZE) / 2, DIGIT_SIZE, COLOR_TEXT);
+            text_draw_centered(TextFormat("%c", digits[i]), left + sizes->width / 2,
+                               y + (sizes->height - sizes->digit_size) / 2, sizes->digit_size,
+                               COLOR_TEXT);
         } else if (i == typed) {
             box_outline(box, BOX_RADIUS, 2, COLOR_ACCENT);
         }
     }
+}
+
+void code_draw_boxes(const char *digits, int x, int y)
+{
+    int width = CODE_LENGTH * (LARGE.width + LARGE.gap) - LARGE.gap + LARGE.half_gap;
+    draw_boxes(digits, x - width / 2, y, &LARGE);
+}
+
+void code_draw_small_boxes(const char *digits, int x, int y)
+{
+    draw_boxes(digits, x, y, &SMALL);
 }

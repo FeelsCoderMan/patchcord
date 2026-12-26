@@ -3,7 +3,7 @@
 #include "box.h"
 #include "button.h"
 #include "code_view.h"
-#include "file_screen.h"
+#include "header.h"
 #include "monitor_picker.h"
 #include "page.h"
 #include "style.h"
@@ -12,8 +12,8 @@
 
 #include <string.h>
 
-#define NOTICE_TOP      95
-#define PANEL_TOP       130
+#define NOTICE_BOTTOM   28 // Below the panels.
+#define PANEL_TOP       HEADER_BOTTOM
 #define PANEL_HEIGHT    230
 #define CODE_SIZE       60
 #define FIELD_WIDTH     170
@@ -48,12 +48,16 @@ StreamScreenMode stream_screen_mode(const StreamScreen *screen, const ConnectorS
     return viewing ? STREAM_SCREEN_VIEWER : STREAM_SCREEN_BAR;
 }
 
-// The buttons at the top right go from right to left.
 static Button button_left_of(const Button *right, const char *text)
 {
     Button button = button_make(0, (int)right->box.y, text);
     button.box.x = right->box.x - GAP - button.box.width;
     return button;
+}
+
+static Button button_right_of(const Button *left, const char *text)
+{
+    return button_make((int)(left->box.x + left->box.width) + GAP, (int)left->box.y, text);
 }
 
 // Tells whether our user is choosing a monitor, waiting for the other user, or sharing.
@@ -71,16 +75,16 @@ static bool can_share(const ConnectorStatus *status)
 
 static Button share_button(const StreamScreen *screen, const ConnectorStatus *status)
 {
-    Button disconnect = file_screen_disconnect_button();
+    Button disconnect = header_disconnect_button();
     bool sharing = is_sharing(screen, status);
-    Button button = button_left_of(&disconnect, sharing ? "Stop sharing" : "Share screen");
+    Button button = button_right_of(&disconnect, sharing ? "Stop sharing" : "Share screen");
     return button_with_look(button, sharing ? BUTTON_SCREEN : BUTTON_PLAIN);
 }
 
-static Button open_button(const StreamScreen *screen, const ConnectorStatus *status)
+static Button open_button(void)
 {
-    Button share = share_button(screen, status);
-    return button_with_look(button_left_of(&share, "Open viewer"), BUTTON_SCREEN);
+    Button disconnect = header_disconnect_button();
+    return button_with_look(button_left_of(&disconnect, "Open viewer"), BUTTON_SCREEN);
 }
 
 static Button back_button(void)
@@ -243,7 +247,7 @@ static void update_codes(StreamScreen *screen, const ConnectorStatus *status,
                          ConnectorThread *thread)
 {
     // Always there, so that a device that asks again and again cannot hold our user here.
-    Button disconnect = file_screen_disconnect_button();
+    Button disconnect = header_disconnect_button();
     if (button_clicked(&disconnect)) {
         connector_thread_end(thread);
         return;
@@ -311,7 +315,7 @@ static bool update_bar(StreamScreen *screen, const ConnectorStatus *status, Conn
         }
         return true;
     }
-    Button open = open_button(screen, status);
+    Button open = open_button();
     if (status->viewing.state == STREAM_REQUEST_APPROVED && button_clicked(&open)) {
         screen->hidden = false;
         return true;
@@ -351,12 +355,13 @@ void stream_screen_draw_bar(const StreamScreen *screen, const ConnectorStatus *s
         button_draw(&share, is_sharing(screen, status) || can_share(status));
     }
     if (status->viewing.state == STREAM_REQUEST_APPROVED) {
-        Button open = open_button(screen, status);
+        Button open = open_button();
         button_draw(&open, true);
     }
     if (screen->notice != NULL) {
-        int x = (int)page_right((float)text_width(screen->notice, TEXT_SIZE));
-        text_draw(screen->notice, x, NOTICE_TOP, TEXT_SIZE, COLOR_TEXT);
+        Rectangle area = page_area();
+        text_draw_centered(screen->notice, (int)(area.x + area.width / 2),
+                           GetScreenHeight() - NOTICE_BOTTOM, TEXT_SIZE, COLOR_TEXT);
     }
 }
 
@@ -376,8 +381,6 @@ void stream_screen_draw_codes(const StreamScreen *screen, const ConnectorStatus 
 {
     const StreamStatus *sharing = &status->sharing;
     const StreamStatus *viewing = &status->viewing;
-    Button disconnect = file_screen_disconnect_button();
-    button_draw(&disconnect, true);
     if (sharing->state == STREAM_REQUEST_SHOWING_CODE) {
         draw_panel(false, "Share your screen",
                    TextFormat("Type it on the other device: %d s",

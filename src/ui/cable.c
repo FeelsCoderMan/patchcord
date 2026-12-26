@@ -18,6 +18,11 @@
 #define FALL_DOWN    84
 #define END_ACROSS   0.66F
 
+// The same for a tight cable. It bends down, runs flat and goes up again.
+#define TIGHT_DOWN 16
+#define BEND_START 0.18F
+#define BEND_END   0.32F
+
 static void draw_plug(Vector2 center)
 {
     DrawCircleV(center, SOCKET_RADIUS, COLOR_SOCKET);
@@ -43,6 +48,22 @@ void cable_draw(Vector2 from, Vector2 to)
     const Vector2 points[] = {
         from, {from.x + START_ACROSS * across, from.y}, fall, low,
         rise, {from.x + END_ACROSS * across, to.y},     to,
+    };
+    draw_line(points, sizeof points / sizeof points[0]);
+}
+
+void cable_draw_tight(Vector2 from, Vector2 to)
+{
+    float across = to.x - from.x;
+    float bottom = from.y + TIGHT_DOWN;
+    const Vector2 points[] = {
+        from,
+        {from.x + BEND_START * across, from.y},
+        {from.x + BEND_END * across, bottom},
+        {from.x + across / 2, bottom},
+        {to.x - BEND_END * across, bottom},
+        {to.x - BEND_START * across, to.y},
+        to,
     };
     draw_line(points, sizeof points / sizeof points[0]);
 }

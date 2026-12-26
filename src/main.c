@@ -4,6 +4,7 @@
 #include "ui/connection_screen.h"
 #include "ui/device_screen.h"
 #include "ui/file_screen.h"
+#include "ui/header.h"
 #include "ui/page.h"
 #include "ui/stream_screen.h"
 #include "ui/style.h"
@@ -161,12 +162,16 @@ static void draw_connected(const App *app)
         device_screen_draw(&app->device_screen, &devices, app->name, true);
         return;
     }
-    draw_title();
     StreamScreenMode mode = stream_screen_mode(&app->stream_screen, &app->status);
+    if (mode == STREAM_SCREEN_MONITORS) {
+        draw_title();
+        stream_screen_draw_monitors(&app->stream_screen);
+        return;
+    }
+    header_draw_joined(&(HeaderSide){"This computer", app->name},
+                       &(HeaderSide){"Connected", app->status.other.name});
     if (mode == STREAM_SCREEN_CODES) {
         stream_screen_draw_codes(&app->stream_screen, &app->status, clock_now_ms());
-    } else if (mode == STREAM_SCREEN_MONITORS) {
-        stream_screen_draw_monitors(&app->stream_screen);
     } else {
         file_screen_draw(&app->file_screen, &app->status, clock_now_ms());
         stream_screen_draw_bar(&app->stream_screen, &app->status);

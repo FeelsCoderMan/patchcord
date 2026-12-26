@@ -1,7 +1,6 @@
-// The screen of a connection: files to send on the left, files to receive on the right.
+// The page for files: those to send on the left, those to receive on the right.
 #pragma once
 
-#include "button.h"
 #include "session/connector_thread.h"
 
 // Start with everything set to 0.
@@ -9,13 +8,11 @@ typedef struct {
     FileBatch chosen;  // What our user dropped on the window.
     FileBatch offered; // What the other device wants to send.
     size_t skipped;    // How many of the last dropped files cannot be sent.
+    bool changed;      // The chosen files are not those of the last request.
     size_t chosen_row; // The files at the top of both lists.
     size_t offered_row;
     char digits[CODE_LENGTH + 1]; // The code that the user is typing.
 } FileScreen;
-
-// The button at the top right. Other buttons can go to the left of it.
-Button file_screen_disconnect_button(void);
 
 // Handles dropped files, the mouse and the keyboard.
 void file_screen_update(FileScreen *screen, const ConnectorStatus *status, ConnectorThread *thread);

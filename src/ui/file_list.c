@@ -5,7 +5,7 @@
 
 #include <stdio.h>
 
-#define ROW_HEIGHT 24
+#define ROW_HEIGHT 30
 
 // Values from here on would be shown as "1000.0", so they get the next unit.
 #define UNIT_FULL 999.95

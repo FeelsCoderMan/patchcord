@@ -6,6 +6,7 @@
 #include "style.h"
 #include "text.h"
 
+#define BUTTON_Y     104
 #define TOP          24
 #define WIDTH        166
 #define HEIGHT       72
@@ -34,4 +35,23 @@ void header_draw_apart(const HeaderSide *left, const HeaderSide *right)
     Vector2 plug = {left_x + WIDTH, TOP + SOCKET_Y};
     cable_draw_loose(plug, (Vector2){plug.x + LOOSE_ACROSS, plug.y + LOOSE_DOWN});
     cable_draw_socket((Vector2){right_x, TOP + SOCKET_Y});
+}
+
+Button header_disconnect_button(void)
+{
+    Rectangle area = page_area();
+    Button button = button_make(0, BUTTON_Y, "Disconnect");
+    button.box.x = area.x + (area.width - button.box.width) / 2;
+    return button;
+}
+
+void header_draw_joined(const HeaderSide *left, const HeaderSide *right)
+{
+    float left_x = page_area().x;
+    float right_x = page_right(WIDTH);
+    draw_side(left, left_x);
+    draw_side(right, right_x);
+    cable_draw_tight((Vector2){left_x + WIDTH, TOP + SOCKET_Y}, (Vector2){right_x, TOP + SOCKET_Y});
+    Button disconnect = header_disconnect_button();
+    button_draw(&disconnect, true);
 }

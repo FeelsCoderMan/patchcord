@@ -1,34 +1,36 @@
 #include "file_screen.h"
 
 #include "box.h"
-
 #include "code_view.h"
 #include "file_list.h"
-#include "platform/path.h"
+#include "header.h"
 #include "page.h"
+#include "platform/path.h"
 #include "style.h"
 #include "text.h"
 #include "text_field.h"
 
 #include <string.h>
 
-#define DEVICE_TOP      95
-#define PANEL_TOP       130
-#define CODE_SIZE       60
-#define FIELD_WIDTH     170
-#define FIELD_HEIGHT    50
-#define FIELD_TEXT_SIZE 40
-#define BAR_HEIGHT      12
-#define BAR_RADIUS      (BAR_HEIGHT / 2.0F)
-#define PERCENT         100
+#define PANEL_GAP      20
+#define PADDING        24
+#define HEADING_Y      24
+#define TEXT_Y         50
+#define CONTENT_Y      84
+#define CONTENT_GAP    14 // Between a code or the progress and the list.
+#define BUTTON_PADDING 20
+#define CODE_SIZE      48
+#define BAR_HEIGHT     12
+#define BAR_RADIUS     (BAR_HEIGHT / 2.0F)
+#define PERCENT        100
+#define OTHER_FILES    "Send other files"
 
-// Where everything is in one half of the window.
+// Where everything is in one half of the page.
 typedef struct {
     Rectangle box;
     int x;
-    int heading_y;
-    int text_y;
-    int code_y;
+    int width; // Without the padding.
+    int content_y;
     int button_y;
     Rectangle list;
 } Panel;
@@ -37,28 +39,25 @@ typedef struct {
 static int height_above_list(FileRequestState state, FileRequestState with_code)
 {
     if (state == with_code) {
-        return CODE_SIZE + GAP;
+        return CODE_SMALL_BOX_HEIGHT + CONTENT_GAP;
     }
-    return state == FILE_REQUEST_APPROVED ? BAR_HEIGHT + GAP : 0;
+    return state == FILE_REQUEST_APPROVED ? BAR_HEIGHT + CONTENT_GAP : 0;
 }
 
 // Makes the left or the right half. The list starts lower if something is above it.
 static Panel make_panel(bool right, int above_list)
 {
     Rectangle area = page_area();
-    float width = (area.width - 2 * GAP) / 2;
-    float height = (float)(GetScreenHeight() - PANEL_TOP - MARGIN);
-    Panel panel = {.box = {area.x, PANEL_TOP, width, height}};
-    if (right) {
-        panel.box.x += width + 2 * GAP;
-    }
-    panel.x = (int)panel.box.x + GAP;
-    panel.heading_y = PANEL_TOP + GAP;
-    panel.text_y = panel.heading_y + TEXT_SIZE + GAP;
-    panel.code_y = panel.text_y + TEXT_SIZE + GAP;
-    panel.button_y = GetScreenHeight() - MARGIN - GAP - BUTTON_HEIGHT;
-    int list_y = panel.code_y + above_list;
-    panel.list = (Rectangle){(float)panel.x, (float)list_y, width - 2 * GAP,
+    float width = (area.width - PANEL_GAP) / 2;
+    float x = right ? area.x + width + PANEL_GAP : area.x;
+    int bottom = GetScreenHeight() - MARGIN;
+    Panel panel = {.box = {x, HEADER_BOTTOM, width, (float)(bottom - HEADER_BOTTOM)}};
+    panel.x = (int)x + PADDING;
+    panel.width = (int)width - 2 * PADDING;
+    panel.content_y = HEADER_BOTTOM + CONTENT_Y;
+    panel.button_y = bottom - BUTTON_PADDING - BUTTON_HEIGHT;
+    int list_y = panel.content_y + above_list;
+    panel.list = (Rectangle){(float)panel.x, (float)list_y, (float)panel.width,
                              (float)(panel.button_y - GAP - list_y)};
     return panel;
 }
@@ -73,13 +72,6 @@ static Panel receiving_panel(const ConnectorStatus *status)
     return make_panel(true, height_above_list(status->receiving.state, FILE_REQUEST_ASKING));
 }
 
-Button file_screen_disconnect_button(void)
-{
-    Button button = button_make(0, MARGIN, "Disconnect");
-    button.box.x = page_right(button.box.width);
-    return button;
-}
-
 // The main button at the bottom of a panel.
 static Button first_button(const Panel *panel, const char *text)
 {
@@ -92,16 +84,22 @@ static Button second_button(const Button *first, const char *text)
     return button_make((int)(first->box.x + first->box.width) + GAP, (int)first->box.y, text);
 }
 
-static Button accept_button(const Panel *panel)
-{
-    int y = panel->code_y + (FIELD_HEIGHT - BUTTON_HEIGHT) / 2;
-    return button_with_look(button_make(panel->x + FIELD_WIDTH + GAP, y, "Accept"), BUTTON_MAIN);
-}
-
 // Tells whether our user can choose files now, because no request goes on.
 static bool can_choose(FileRequestState state)
 {
     return state == FILE_REQUEST_NONE || state > FILE_REQUEST_APPROVED;
+}
+
+// Tells whether the files that are chosen now are those of the last request.
+static bool is_same_batch(const FileScreen *screen, const FileStatus *files)
+{
+    return !screen->changed && screen->chosen.count > 0 && files->state != FILE_REQUEST_NONE;
+}
+
+// Tells whether every chosen file has already arrived.
+static bool is_all_sent(const FileScreen *screen, const FileStatus *files)
+{
+    return is_same_batch(screen, files) && files->state == FILE_REQUEST_DONE && files->failed == 0;
 }
 
 static bool can_cancel(FileRequestState state)
@@ -133,6 +131,7 @@ static void take_dropped_files(FileScreen *screen, bool allowed)
     FilePathList dropped = LoadDroppedFiles();
     if (allowed) {
         screen->skipped = 0;
+        screen->changed = true;
         for (unsigned i = 0; i < dropped.count; i++) {
             screen->skipped += choose_file(screen, dropped.paths[i]) ? 0 : 1;
         }
@@ -154,22 +153,26 @@ static void update_sending(FileScreen *screen, const ConnectorStatus *status,
         }
         return;
     }
-    Button send = first_button(&panel, "Send");
-    Button clear = second_button(&send, "Clear");
     if (!can_choose(state) || screen->chosen.count == 0) {
         return;
     }
-    if (button_clicked(&send)) {
+    bool all_sent = is_all_sent(screen, &status->sending);
+    Button send = first_button(&panel, "Send");
+    Button clear = all_sent ? first_button(&panel, OTHER_FILES) : second_button(&send, "Clear");
+    if (!all_sent && button_clicked(&send)) {
         screen->skipped = 0; // From now on, the text tells how sending goes.
         // The window keeps its own list to show it.
         FileBatch copy = {0};
         if (!file_batch_copy(&copy, &screen->chosen) ||
             !connector_thread_send_files(thread, &copy)) {
             file_batch_clear(&copy);
+        } else {
+            screen->changed = false;
         }
     } else if (button_clicked(&clear)) {
         file_batch_clear(&screen->chosen);
         screen->skipped = 0;
+        screen->changed = true;
     }
 }
 
@@ -202,8 +205,8 @@ static void update_receiving(FileScreen *screen, const ConnectorStatus *status,
         return;
     }
     text_field_edit(screen->digits, sizeof screen->digits, "0123456789");
-    Button accept = accept_button(&panel);
-    Button reject = first_button(&panel, "Reject");
+    Button accept = first_button(&panel, "Accept");
+    Button reject = second_button(&accept, "Reject");
     bool enter = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
     if (strlen(screen->digits) == CODE_LENGTH && (enter || button_clicked(&accept))) {
         FileBatchDigest seen = file_batch_digest(&screen->offered);
@@ -218,7 +221,7 @@ void file_screen_update(FileScreen *screen, const ConnectorStatus *status, Conne
 {
     update_sending(screen, status, thread);
     update_receiving(screen, status, thread);
-    Button disconnect = file_screen_disconnect_button();
+    Button disconnect = header_disconnect_button();
     if (button_clicked(&disconnect)) {
         connector_thread_end(thread);
     }
@@ -231,44 +234,56 @@ void file_screen_clear(FileScreen *screen)
     *screen = (FileScreen){0};
 }
 
-// Tells why a request is over. NULL if it is not.
+// The same thing in two lengths. The short one is for a small window or a long name.
+static const char *fitting(const char *text, const char *short_text, int width)
+{
+    return text_width_bold(text, TEXT_SIZE) <= width ? text : short_text;
+}
+
+// Tells why a request is over. NULL if it is not, or if there is nothing to say.
 static const char *ending(const FileStatus *files, bool sending)
 {
     switch (files->state) {
     case FILE_REQUEST_DONE:
         if (files->failed > 0) {
-            return TextFormat("Done. Files that failed: %zu", files->failed);
+            return TextFormat("Files that failed: %zu", files->failed);
         }
-        return sending ? "All files were sent." : "All files are in Downloads.";
+        return sending ? "The other device has them" : "They are in Downloads";
     case FILE_REQUEST_FAILED:
-        return sending ? "The other device cannot save them." : "Cannot save files in Downloads.";
+        return sending ? "The other device cannot save them" : "Cannot save files in Downloads";
     case FILE_REQUEST_REJECTED:
-        return sending ? "The other user said no." : "You rejected the files.";
+        return sending ? "The other user said no" : "You rejected the files";
     case FILE_REQUEST_STOPPED:
-        return sending ? "The other user stopped it." : "You stopped it.";
+        return sending ? "The other user stopped it" : "You stopped it";
     case FILE_REQUEST_CANCELLED:
-        return sending ? "You cancelled it." : "The other user cancelled it.";
+        return sending ? "You cancelled it" : "The other user cancelled it";
     case FILE_REQUEST_EXPIRED:
-        return "The code has expired.";
+        return "The code has expired";
     case FILE_REQUEST_NO_TRIES:
-        return "Too many wrong codes.";
+        return "Too many wrong codes";
     default:
         return NULL;
     }
 }
 
-// Tells how many files there are: "3 files, 1.5 MB".
-static const char *summary(const FileBatch *batch)
+// What a panel says at its top.
+typedef struct {
+    const char *heading;
+    const char *text;
+    bool is_problem;
+} Words;
+
+static const char *files_word(size_t count)
 {
-    SizeText total = size_to_text(file_batch_total(batch));
-    return TextFormat("%zu %s, %s", batch->count, batch->count == 1 ? "file" : "files", total.text);
+    return count == 1 ? "file" : "files";
 }
 
-static void draw_panel(const Panel *panel, const char *heading, const char *text, Color color)
+static void draw_panel(const Panel *panel, const Words *words)
 {
     box_fill(panel->box, BOX_RADIUS, COLOR_BOX);
-    text_draw_bold(heading, panel->x, panel->heading_y, TEXT_SIZE, COLOR_TEXT);
-    text_draw(text, panel->x, panel->text_y, TEXT_SIZE, color);
+    text_draw_cut(words->heading, panel->x, HEADER_BOTTOM + HEADING_Y, panel->width, COLOR_TEXT);
+    text_draw(words->text, panel->x, HEADER_BOTTOM + TEXT_Y, TEXT_SIZE,
+              words->is_problem ? COLOR_ERROR : COLOR_QUIET);
 }
 
 // From 0 to 1. Files that are all empty count as done.
@@ -278,97 +293,166 @@ static float part_done(const FileStatus *files)
 }
 
 // Tells how far it is: "45% of 1.5 GB".
-static const char *progress(const char *what, const FileStatus *files)
+static const char *progress(const FileStatus *files)
 {
     SizeText total = size_to_text(files->total_size);
-    return TextFormat("%s: %d%% of %s", what, (int)(part_done(files) * PERCENT), total.text);
+    return TextFormat("%d%% of %s", (int)(part_done(files) * PERCENT), total.text);
 }
 
 static void draw_bar(const Panel *panel, const FileStatus *files)
 {
-    Rectangle bar = {(float)panel->x, (float)panel->code_y, panel->list.width, BAR_HEIGHT};
+    Rectangle bar = {(float)panel->x, (float)panel->content_y, (float)panel->width, BAR_HEIGHT};
     box_fill(bar, BAR_RADIUS, COLOR_FILL);
     bar.width *= part_done(files);
     box_fill(bar, BAR_RADIUS, COLOR_ACCENT);
 }
 
-static const char *sending_text(const FileScreen *screen, const FileStatus *files, int64_t now_ms)
+// "3 files were sent", or "2 of 3 files were sent".
+static const char *result(const FileStatus *files, const char *what)
 {
-    const char *why = ending(files, true);
+    const char *word = files_word(files->count);
+    if (files->failed == 0) {
+        return TextFormat("%zu %s %s", files->count, word, what);
+    }
+    return TextFormat("%zu of %zu %s %s", files->count - files->failed, files->count, word, what);
+}
+
+static Words sending_words(const FileScreen *screen, const ConnectorStatus *status, int width,
+                           int64_t now_ms)
+{
+    const FileStatus *files = &status->sending;
+    size_t count = screen->chosen.count;
+    SizeText total = size_to_text(file_batch_total(&screen->chosen));
+    Words words = {.heading = TextFormat("Send %zu %s, %s", count, files_word(count), total.text)};
+    if (count == 0) {
+        words.heading = "Send files";
+    }
     if (files->state == FILE_REQUEST_LISTING) {
-        return "Sending the list.";
+        words.text = "Sending the list";
+    } else if (files->state == FILE_REQUEST_SHOWING_CODE) {
+        int seconds = code_seconds_left(&files->code, now_ms);
+        words.text = fitting(
+            TextFormat("Type this code on %s. %d seconds left", status->other.name, seconds),
+            TextFormat("Type it there. %d seconds left", seconds), width);
+    } else if (files->state == FILE_REQUEST_APPROVED) {
+        words.heading = TextFormat("Sending %zu %s", count, files_word(count));
+        words.text = progress(files);
+    } else if (screen->skipped > 0) {
+        words.text = TextFormat("Skipped, not a normal file: %zu", screen->skipped);
+        words.is_problem = true;
+    } else if (is_same_batch(screen, files)) {
+        words.text = ending(files, true);
+        words.is_problem = files->failed > 0 || files->state != FILE_REQUEST_DONE;
+        if (files->state == FILE_REQUEST_DONE) {
+            words.heading = result(files, files->count == 1 ? "was sent" : "were sent");
+        }
+    } else {
+        words.text = fitting(TextFormat("%s must type a code to accept", status->other.name),
+                             "Accepting them needs a code", width);
     }
-    if (files->state == FILE_REQUEST_SHOWING_CODE) {
-        return TextFormat("Type it on the other device: %d s",
-                          code_seconds_left(&files->code, now_ms));
-    }
-    if (files->state == FILE_REQUEST_APPROVED) {
-        return progress("Sending", files);
-    }
-    if (screen->skipped > 0) {
-        return TextFormat("Skipped, not a normal file: %zu", screen->skipped);
-    }
-    return why != NULL ? why : "Drop files here to send them.";
+    return words;
+}
+
+static void draw_drop_zone(const Panel *panel)
+{
+    int bottom = panel->button_y + BUTTON_HEIGHT;
+    box_outline_dashed((Rectangle){(float)panel->x, (float)panel->content_y, (float)panel->width,
+                                   (float)(bottom - panel->content_y)},
+                       COLOR_BORDER);
+    text_draw_centered("Drop files here", panel->x + panel->width / 2,
+                       (panel->content_y + bottom - TEXT_SIZE) / 2, TEXT_SIZE, COLOR_TEXT);
 }
 
 static void draw_sending(const FileScreen *screen, const ConnectorStatus *status, int64_t now_ms)
 {
     const FileStatus *files = &status->sending;
     Panel panel = sending_panel(status);
-    bool any = screen->chosen.count > 0;
-    draw_panel(&panel, any ? TextFormat("Send %s", summary(&screen->chosen)) : "Send files",
-               sending_text(screen, files, now_ms), COLOR_QUIET);
+    Words words = sending_words(screen, status, panel.width, now_ms);
+    draw_panel(&panel, &words);
+    if (screen->chosen.count == 0 && can_choose(files->state)) {
+        draw_drop_zone(&panel);
+        return;
+    }
     file_list_draw(screen->chosen_row, &screen->chosen, panel.list);
     if (files->state == FILE_REQUEST_SHOWING_CODE) {
-        code_draw(&files->code, panel.x, panel.code_y, CODE_SIZE);
+        code_draw(&files->code, panel.x, panel.content_y, CODE_SIZE);
     } else if (files->state == FILE_REQUEST_APPROVED) {
         draw_bar(&panel, files);
     }
     if (can_cancel(files->state)) {
         Button cancel = first_button(&panel, "Cancel");
         button_draw(&cancel, true);
-    } else if (can_choose(files->state)) {
-        Button send = first_button(&panel, "Send");
+    } else if (is_all_sent(screen, files)) {
+        Button clear = first_button(&panel, OTHER_FILES);
+        button_draw(&clear, true);
+    } else {
+        Button send = button_with_look(first_button(&panel, "Send"), BUTTON_MAIN);
         Button clear = second_button(&send, "Clear");
-        send.look = BUTTON_MAIN;
-        button_draw(&send, any);
-        button_draw(&clear, any);
+        button_draw(&send, true);
+        button_draw(&clear, true);
     }
 }
 
-static const char *receiving_text(const FileStatus *files, int64_t now_ms)
+static Words receiving_words(const FileScreen *screen, const ConnectorStatus *status, int width,
+                             int64_t now_ms)
 {
+    const FileStatus *files = &status->receiving;
+    size_t count = screen->offered.count;
+    const char *word = files_word(count);
+    int seconds = code_seconds_left(&files->code, now_ms);
     const char *why = ending(files, false);
     switch (files->state) {
     case FILE_REQUEST_ASKING:
-        return TextFormat("%s %d s",
-                          files->wrong_code ? "Wrong code. Try again:" : "Type its code:",
-                          code_seconds_left(&files->code, now_ms));
-    case FILE_REQUEST_CHECKING:
-        return "Checking the code.";
-    case FILE_REQUEST_APPROVED:
-        return progress("Receiving", files);
-    default:
-        return why != NULL ? why : "Nothing to receive.";
+    case FILE_REQUEST_CHECKING: {
+        Words words = {
+            .heading = fitting(
+                TextFormat("%s wants to send %zu %s", status->other.name, count, word),
+                TextFormat("Receive %zu %s", count, word), width),
+            .text = "Checking the code",
+            .is_problem = files->wrong_code,
+        };
+        if (files->state == FILE_REQUEST_ASKING) {
+            words.text = fitting(TextFormat("%s %d seconds left",
+                                            files->wrong_code ? "That code is wrong. Try again."
+                                                              : "Type the code it shows.",
+                                            seconds),
+                                 TextFormat("%s %d seconds left",
+                                            files->wrong_code ? "Wrong code." : "Type its code.",
+                                            seconds),
+                                 width);
+        }
+        return words;
     }
+    case FILE_REQUEST_APPROVED:
+        return (Words){TextFormat("Receiving %zu %s", count, word), progress(files), false};
+    case FILE_REQUEST_DONE:
+        return (Words){result(files, "received"), why, files->failed > 0};
+    default:
+        break;
+    }
+    if (why != NULL) {
+        return (Words){"Receive files", why, true};
+    }
+    return (Words){
+        "Receive files",
+        fitting("Nothing yet. Files go to Downloads", "Files go to Downloads", width),
+        false,
+    };
 }
 
 static void draw_receiving(const FileScreen *screen, const ConnectorStatus *status, int64_t now_ms)
 {
     const FileStatus *files = &status->receiving;
     Panel panel = receiving_panel(status);
-    bool offer = shows_offer(files->state);
-    draw_panel(&panel,
-               offer ? TextFormat("Receive %s", summary(&screen->offered)) : "Receive files",
-               receiving_text(files, now_ms), files->wrong_code ? COLOR_ERROR : COLOR_QUIET);
-    if (offer) {
+    Words words = receiving_words(screen, status, panel.width, now_ms);
+    draw_panel(&panel, &words);
+    if (shows_offer(files->state)) {
         file_list_draw(screen->offered_row, &screen->offered, panel.list);
     }
     if (files->state == FILE_REQUEST_ASKING) {
-        text_field_draw((Rectangle){(float)panel.x, (float)panel.code_y, FIELD_WIDTH, FIELD_HEIGHT},
-                        screen->digits, FIELD_TEXT_SIZE);
-        Button accept = accept_button(&panel);
-        Button reject = first_button(&panel, "Reject");
+        code_draw_small_boxes(screen->digits, panel.x, panel.content_y);
+        Button accept = button_with_look(first_button(&panel, "Accept"), BUTTON_MAIN);
+        Button reject = second_button(&accept, "Reject");
         button_draw(&accept, strlen(screen->digits) == CODE_LENGTH);
         button_draw(&reject, true);
     } else if (files->state == FILE_REQUEST_APPROVED) {
@@ -380,10 +464,6 @@ static void draw_receiving(const FileScreen *screen, const ConnectorStatus *stat
 
 void file_screen_draw(const FileScreen *screen, const ConnectorStatus *status, int64_t now_ms)
 {
-    Button disconnect = file_screen_disconnect_button();
-    button_draw(&disconnect, true);
-    text_draw(TextFormat("Connected to %s", status->other.name), (int)page_area().x, DEVICE_TOP,
-              TEXT_SIZE, COLOR_QUIET);
     draw_sending(screen, status, now_ms);
     draw_receiving(screen, status, now_ms);
 }
