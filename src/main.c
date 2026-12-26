@@ -1,7 +1,9 @@
 #include "app/update_check.h"
 #include "platform/clock.h"
+#include "platform/only_copy.h"
 #include "platform/web_page.h"
 #include "session/connector_thread.h"
+#include "ui/already_open.h"
 #include "ui/column.h"
 #include "ui/connection_screen.h"
 #include "ui/device_screen.h"
@@ -265,8 +267,32 @@ static void draw(const App *app)
     EndDrawing();
 }
 
+// The whole life of a second copy. It touches neither the settings nor the network.
+static int tell_already_open(void)
+{
+    SetConfigFlags(FLAG_VSYNC_HINT | FLAG_MSAA_4X_HINT);
+    InitWindow(ALREADY_OPEN_WIDTH, ALREADY_OPEN_HEIGHT, "Patchcord");
+    if (!IsWindowReady()) {
+        return 1;
+    }
+    SetExitKey(KEY_NULL);
+    text_load();
+    while (!WindowShouldClose() && !already_open_update()) {
+        BeginDrawing();
+        ClearBackground(COLOR_BACKGROUND);
+        already_open_draw();
+        EndDrawing();
+    }
+    text_unload();
+    CloseWindow();
+    return 0;
+}
+
 int main(void)
 {
+    if (!only_copy_take("Patchcord")) {
+        return tell_already_open();
+    }
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT | FLAG_MSAA_4X_HINT);
     InitWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "Patchcord");
     if (!IsWindowReady()) {
