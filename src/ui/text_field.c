@@ -1,5 +1,6 @@
 #include "text_field.h"
 
+#include "box.h"
 #include "style.h"
 #include "text.h"
 
@@ -31,8 +32,8 @@ bool text_field_edit(char *text, size_t size, const char *allowed)
 
 void text_field_draw(Rectangle box, const char *text, int text_size)
 {
-    DrawRectangleRec(box, COLOR_BOX);
-    DrawRectangleLinesEx(box, 1, COLOR_BORDER);
+    box_fill(box, BOX_RADIUS, COLOR_BOX);
+    box_outline(box, BOX_RADIUS, 1, COLOR_BORDER);
     int y = (int)box.y + ((int)box.height - text_size) / 2;
     text_draw(TextFormat("%s_", text), (int)box.x + GAP, y, text_size, COLOR_TEXT);
 }

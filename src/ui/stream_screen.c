@@ -1,5 +1,6 @@
 #include "stream_screen.h"
 
+#include "box.h"
 #include "button.h"
 #include "code_view.h"
 #include "file_screen.h"
@@ -70,14 +71,15 @@ static bool can_share(const ConnectorStatus *status)
 static Button share_button(const StreamScreen *screen, const ConnectorStatus *status)
 {
     Button disconnect = file_screen_disconnect_button();
-    return button_left_of(&disconnect,
-                          is_sharing(screen, status) ? "Stop sharing" : "Share screen");
+    bool sharing = is_sharing(screen, status);
+    Button button = button_left_of(&disconnect, sharing ? "Stop sharing" : "Share screen");
+    return button_with_look(button, sharing ? BUTTON_SCREEN : BUTTON_PLAIN);
 }
 
 static Button open_button(const StreamScreen *screen, const ConnectorStatus *status)
 {
     Button share = share_button(screen, status);
-    return button_left_of(&share, "Open viewer");
+    return button_with_look(button_left_of(&share, "Open viewer"), BUTTON_SCREEN);
 }
 
 static Button back_button(void)
@@ -114,7 +116,8 @@ static Button end_button(bool right)
 static Button view_button(void)
 {
     int x = (int)panel_box(true).x + GAP + FIELD_WIDTH + GAP;
-    return button_make(x, code_top() + (FIELD_HEIGHT - BUTTON_HEIGHT) / 2, "View");
+    int y = code_top() + (FIELD_HEIGHT - BUTTON_HEIGHT) / 2;
+    return button_with_look(button_make(x, y, "View"), BUTTON_MAIN);
 }
 
 // Tells our user what happened to the stream in one direction. NULL if there is nothing to say.
@@ -355,9 +358,8 @@ static void draw_panel(bool right, const char *heading, const char *text, Color 
 {
     Rectangle box = panel_box(right);
     int x = (int)box.x + GAP;
-    DrawRectangleRec(box, COLOR_BOX);
-    DrawRectangleLinesEx(box, 1, COLOR_BORDER);
-    text_draw(heading, x, PANEL_TOP + GAP, TEXT_SIZE, COLOR_TEXT);
+    box_fill(box, BOX_RADIUS, COLOR_BOX);
+    text_draw_bold(heading, x, PANEL_TOP + GAP, TEXT_SIZE, COLOR_TEXT);
     text_draw(text, x, PANEL_TOP + 2 * GAP + TEXT_SIZE, TEXT_SIZE, color);
     Button end = end_button(right);
     button_draw(&end, true);

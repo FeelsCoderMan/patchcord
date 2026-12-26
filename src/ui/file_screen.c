@@ -1,5 +1,7 @@
 #include "file_screen.h"
 
+#include "box.h"
+
 #include "code_view.h"
 #include "file_list.h"
 #include "platform/path.h"
@@ -16,6 +18,7 @@
 #define FIELD_HEIGHT    50
 #define FIELD_TEXT_SIZE 40
 #define BAR_HEIGHT      12
+#define BAR_RADIUS      (BAR_HEIGHT / 2.0F)
 #define PERCENT         100
 
 // Where everything is in one half of the window.
@@ -90,7 +93,7 @@ static Button second_button(const Button *first, const char *text)
 static Button accept_button(const Panel *panel)
 {
     int y = panel->code_y + (FIELD_HEIGHT - BUTTON_HEIGHT) / 2;
-    return button_make(panel->x + FIELD_WIDTH + GAP, y, "Accept");
+    return button_with_look(button_make(panel->x + FIELD_WIDTH + GAP, y, "Accept"), BUTTON_MAIN);
 }
 
 // Tells whether our user can choose files now, because no request goes on.
@@ -261,9 +264,8 @@ static const char *summary(const FileBatch *batch)
 
 static void draw_panel(const Panel *panel, const char *heading, const char *text, Color color)
 {
-    DrawRectangleRec(panel->box, COLOR_BOX);
-    DrawRectangleLinesEx(panel->box, 1, COLOR_BORDER);
-    text_draw(heading, panel->x, panel->heading_y, TEXT_SIZE, COLOR_TEXT);
+    box_fill(panel->box, BOX_RADIUS, COLOR_BOX);
+    text_draw_bold(heading, panel->x, panel->heading_y, TEXT_SIZE, COLOR_TEXT);
     text_draw(text, panel->x, panel->text_y, TEXT_SIZE, color);
 }
 
@@ -283,9 +285,9 @@ static const char *progress(const char *what, const FileStatus *files)
 static void draw_bar(const Panel *panel, const FileStatus *files)
 {
     Rectangle bar = {(float)panel->x, (float)panel->code_y, panel->list.width, BAR_HEIGHT};
-    DrawRectangleRec(bar, COLOR_BORDER);
+    box_fill(bar, BAR_RADIUS, COLOR_FILL);
     bar.width *= part_done(files);
-    DrawRectangleRec(bar, COLOR_ACCENT);
+    box_fill(bar, BAR_RADIUS, COLOR_ACCENT);
 }
 
 static const char *sending_text(const FileScreen *screen, const FileStatus *files, int64_t now_ms)
@@ -326,6 +328,7 @@ static void draw_sending(const FileScreen *screen, const ConnectorStatus *status
     } else if (can_choose(files->state)) {
         Button send = first_button(&panel, "Send");
         Button clear = second_button(&send, "Clear");
+        send.look = BUTTON_MAIN;
         button_draw(&send, any);
         button_draw(&clear, any);
     }

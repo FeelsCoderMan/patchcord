@@ -1,5 +1,6 @@
 #include "monitor_picker.h"
 
+#include "box.h"
 #include "button.h"
 #include "style.h"
 #include "text.h"
@@ -21,7 +22,7 @@ static Button share_button(void)
 {
     Button button = button_make(0, MARGIN, "Share screen");
     button.box.x = (float)(GetScreenWidth() - MARGIN) - button.box.width;
-    return button;
+    return button_with_look(button, BUTTON_MAIN);
 }
 
 static Button cancel_button(void)
@@ -60,13 +61,11 @@ MonitorPickerAction monitor_picker_update(const ScreenMonitors *monitors, int *s
 static void draw_row(const ScreenMonitor *monitor, int place, bool selected)
 {
     Rectangle row = row_box(place);
-    bool hovered = CheckCollisionPointRec(GetMousePosition(), row);
-    DrawRectangleRec(row, selected ? COLOR_SELECTED : COLOR_BOX);
-    DrawRectangleLinesEx(row, selected ? 2 : 1, selected || hovered ? COLOR_ACCENT : COLOR_BORDER);
+    box_draw_row(row, selected);
 
     int y = (int)row.y + (ROW_HEIGHT - TEXT_SIZE) / 2;
-    text_draw(TextFormat("Monitor %d%s", place + 1, monitor->main ? ", main" : ""),
-              (int)row.x + GAP, y, TEXT_SIZE, COLOR_TEXT);
+    text_draw_bold(TextFormat("Monitor %d%s", place + 1, monitor->main ? ", main" : ""),
+                   (int)row.x + GAP, y, TEXT_SIZE, COLOR_TEXT);
     const char *size = TextFormat("%d x %d", monitor->width, monitor->height);
     text_draw(size, (int)(row.x + row.width) - GAP - text_width(size, TEXT_SIZE), y, TEXT_SIZE,
               COLOR_QUIET);

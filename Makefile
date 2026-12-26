@@ -59,7 +59,7 @@ SRC       := $(wildcard $(UI_DIRS:=/*.c)) $(CORE_SRC)
 HEADERS   := $(wildcard $(UI_DIRS:=/*.h) $(CORE_DIRS:=/*.h) tests/*.h)
 
 # src/ui/text.c puts it into the app.
-FONT := assets/NotoSans-Regular.ttf
+FONTS := assets/Commissioner-Regular.ttf assets/Commissioner-Bold.ttf
 
 # Also the files of the other system.
 ALL_FILES := $(HEADERS) $(wildcard $(UI_DIRS:=/*.c) $(CORE_DIRS:=/*.c) tests/*.c)
@@ -137,7 +137,7 @@ package: build
 	rm -rf $(PACKAGE_DIR)
 	mkdir -p $(PACKAGE_DIR)/licenses
 	cp $(APP) README.md LICENSE $(PACKAGE_DIR)/
-	cp assets/NotoSans-OFL.txt $(PACKAGE_DIR)/licenses/
+	cp assets/Commissioner-OFL.txt $(PACKAGE_DIR)/licenses/
 	cp $(RAYLIB_DIR)/LICENSE $(PACKAGE_DIR)/licenses/raylib.txt
 	cp $(SODIUM_DIR)/source/LICENSE $(PACKAGE_DIR)/licenses/libsodium.txt
 	cat $(VPX_DIR)/LICENSE $(VPX_DIR)/PATENTS > $(PACKAGE_DIR)/licenses/libvpx.txt
@@ -173,7 +173,7 @@ $(OBJ_DIR)/%.o: src/%.c Makefile | $(LIBS)
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
-$(OBJ_DIR)/ui/text.o: $(FONT)
+$(OBJ_DIR)/ui/text.o: $(FONTS)
 
 # Written by -MMD: the headers that each file includes.
 -include $(OBJ:.o=.d)

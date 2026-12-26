@@ -1,5 +1,6 @@
 #include "device_screen.h"
 
+#include "box.h"
 #include "button.h"
 #include "style.h"
 #include "text.h"
@@ -106,7 +107,7 @@ static Button connect_button(void)
 {
     Button button = button_make(0, MARGIN, "Connect");
     button.box.x = (float)(GetScreenWidth() - MARGIN) - button.box.width;
-    return button;
+    return button_with_look(button, BUTTON_MAIN);
 }
 
 bool device_screen_update(DeviceScreen *screen, DeviceList *devices, Device *out)
@@ -135,9 +136,7 @@ bool device_screen_update(DeviceScreen *screen, DeviceList *devices, Device *out
 // Draws one device: its name on the left and its address on the right.
 static void draw_row(const Device *device, Rectangle row, bool selected)
 {
-    bool hovered = CheckCollisionPointRec(GetMousePosition(), row);
-    DrawRectangleRec(row, selected ? COLOR_SELECTED : COLOR_BOX);
-    DrawRectangleLinesEx(row, selected ? 2 : 1, selected || hovered ? COLOR_ACCENT : COLOR_BORDER);
+    box_draw_row(row, selected);
 
     NetIpText ip = net_ip_to_text(device->address.ip);
     int x = (int)row.x + GAP;
@@ -146,7 +145,7 @@ static void draw_row(const Device *device, Rectangle row, bool selected)
     text_draw(ip.text, ip_x, y, TEXT_SIZE, COLOR_QUIET);
     // A long name is cut off before it reaches the address.
     BeginScissorMode(x, y, ip_x - x - GAP, TEXT_SIZE);
-    text_draw(device->name, x, y, TEXT_SIZE, COLOR_TEXT);
+    text_draw_bold(device->name, x, y, TEXT_SIZE, COLOR_TEXT);
     EndScissorMode();
 }
 
@@ -187,7 +186,7 @@ static void draw_address(const DeviceScreen *screen)
                     TEXT_SIZE);
     if (screen->hint != NULL) {
         int text_y = y + (FIELD_HEIGHT - TEXT_SIZE) / 2;
-        text_draw(screen->hint, MARGIN + FIELD_WIDTH + 2 * GAP, text_y, TEXT_SIZE, COLOR_TEXT);
+        text_draw(screen->hint, MARGIN + FIELD_WIDTH + 2 * GAP, text_y, TEXT_SIZE, COLOR_ERROR);
     }
 }
 

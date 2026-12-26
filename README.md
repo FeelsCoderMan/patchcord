@@ -93,4 +93,5 @@ On Linux, the app supports Wayland and X11. To leave one out, run `make clean-al
 [PolyForm Noncommercial 1.0.0](LICENSE): you may use, change and share Patchcord for any
 noncommercial purpose. Commercial use is not allowed.
 
-The font Noto Sans in `assets/` has its own license, the [SIL Open Font License](assets/NotoSans-OFL.txt).
+The font Commissioner in `assets/` has its own license, the
+[SIL Open Font License](assets/Commissioner-OFL.txt).

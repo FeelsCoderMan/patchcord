@@ -82,7 +82,7 @@ static Rectangle code_field(void)
 static Button try_button(void)
 {
     int y = CODE_TOP + (FIELD_HEIGHT - BUTTON_HEIGHT) / 2;
-    return button_make(MARGIN + FIELD_WIDTH + 2 * GAP, y, "Connect");
+    return button_with_look(button_make(MARGIN + FIELD_WIDTH + 2 * GAP, y, "Connect"), BUTTON_MAIN);
 }
 
 static bool is_complete(const ConnectionScreen *screen)
@@ -142,7 +142,7 @@ void connection_screen_draw(const ConnectionScreen *screen, const ConnectorStatu
     const char *device = status->other.name[0] == '\0'
                              ? ip.text
                              : TextFormat("%s  (%s)", status->other.name, ip.text);
-    text_draw(device, MARGIN, DEVICE_TOP, TEXT_SIZE, COLOR_TEXT);
+    text_draw_bold(device, MARGIN, DEVICE_TOP, TEXT_SIZE, COLOR_TEXT);
     if (status->state == CONNECTOR_SHOWING_CODE) {
         draw_code(&status->code, now_ms);
     } else if (status->state == CONNECTOR_ASKING) {
