@@ -23,7 +23,7 @@
 #define BAR_HEIGHT     12
 #define BAR_RADIUS     (BAR_HEIGHT / 2.0F)
 #define PERCENT        100
-#define OTHER_FILES    "Send other files"
+#define CHOOSE_FILES   "Choose files"
 
 // Where everything is in one half of the page.
 typedef struct {
@@ -114,7 +114,7 @@ static bool shows_offer(FileRequestState state)
     return state >= FILE_REQUEST_ASKING && state <= FILE_REQUEST_DONE;
 }
 
-// Adds a dropped file. False for folders, and for names that are too long.
+// Adds a file. False for folders, and for names that are too long.
 static bool choose_file(FileScreen *screen, const char *path)
 {
     FileEntry file;
@@ -123,20 +123,67 @@ static bool choose_file(FileScreen *screen, const char *path)
            file_batch_add(&screen->chosen, &file);
 }
 
-static void take_dropped_files(FileScreen *screen, bool allowed)
+// Adds files to the list. Those that already arrived make room for them.
+static void choose_files(FileScreen *screen, const FileStatus *files, char *const *paths,
+                         size_t count)
+{
+    if (is_all_sent(screen, files)) {
+        file_batch_clear(&screen->chosen);
+    }
+    screen->skipped = 0;
+    screen->no_dialog = false;
+    screen->changed = true;
+    for (size_t i = 0; i < count; i++) {
+        screen->skipped += choose_file(screen, paths[i]) ? 0 : 1;
+    }
+}
+
+static void take_dropped_files(FileScreen *screen, const FileStatus *files)
 {
     if (!IsFileDropped()) {
         return;
     }
     FilePathList dropped = LoadDroppedFiles();
-    if (allowed) {
-        screen->skipped = 0;
-        screen->changed = true;
-        for (unsigned i = 0; i < dropped.count; i++) {
-            screen->skipped += choose_file(screen, dropped.paths[i]) ? 0 : 1;
-        }
+    if (can_choose(files->state)) {
+        choose_files(screen, files, dropped.paths, dropped.count);
     }
     UnloadDroppedFiles(dropped);
+}
+
+static void close_dialog(FileScreen *screen)
+{
+    file_dialog_close(screen->dialog);
+    screen->dialog = NULL;
+}
+
+// Takes what the user chose in the dialog. During a request, it waits there.
+static void update_dialog(FileScreen *screen, const FileStatus *files)
+{
+    if (screen->dialog == NULL || !can_choose(files->state)) {
+        return;
+    }
+    FileDialogState state = file_dialog_update(screen->dialog);
+    if (state == FILE_DIALOG_OPEN) {
+        return;
+    }
+    if (state == FILE_DIALOG_CHOSEN) {
+        const PathList *paths = file_dialog_paths(screen->dialog);
+        choose_files(screen, files, paths->items, paths->count);
+    }
+    screen->no_dialog = state == FILE_DIALOG_FAILED;
+    close_dialog(screen);
+}
+
+// The button that opens the dialog. In an empty panel, it is in the middle.
+static Button choose_button(const FileScreen *screen, const Panel *panel)
+{
+    if (screen->chosen.count > 0) {
+        return first_button(panel, CHOOSE_FILES);
+    }
+    int bottom = panel->button_y + BUTTON_HEIGHT;
+    Button button = button_make(0, (panel->content_y + bottom) / 2, CHOOSE_FILES);
+    button.box.x = (float)panel->x + ((float)panel->width - button.box.width) / 2;
+    return button;
 }
 
 static void update_sending(FileScreen *screen, const ConnectorStatus *status,
@@ -144,7 +191,8 @@ static void update_sending(FileScreen *screen, const ConnectorStatus *status,
 {
     FileRequestState state = status->sending.state;
     Panel panel = sending_panel(status);
-    take_dropped_files(screen, can_choose(state));
+    take_dropped_files(screen, &status->sending);
+    update_dialog(screen, &status->sending);
     file_list_update(&screen->chosen_row, &screen->chosen, panel.list);
     if (can_cancel(state)) {
         Button cancel = first_button(&panel, "Cancel");
@@ -153,13 +201,20 @@ static void update_sending(FileScreen *screen, const ConnectorStatus *status,
         }
         return;
     }
-    if (!can_choose(state) || screen->chosen.count == 0) {
+    if (!can_choose(state)) {
         return;
     }
-    bool all_sent = is_all_sent(screen, &status->sending);
+    if (screen->chosen.count == 0 || is_all_sent(screen, &status->sending)) {
+        Button choose = choose_button(screen, &panel);
+        if (screen->dialog == NULL && button_clicked(&choose)) {
+            screen->dialog = file_dialog_open(GetWindowHandle());
+            screen->no_dialog = screen->dialog == NULL;
+        }
+        return;
+    }
     Button send = first_button(&panel, "Send");
-    Button clear = all_sent ? first_button(&panel, OTHER_FILES) : second_button(&send, "Clear");
-    if (!all_sent && button_clicked(&send)) {
+    Button clear = second_button(&send, "Clear");
+    if (button_clicked(&send)) {
         screen->skipped = 0; // From now on, the text tells how sending goes.
         // The window keeps its own list to show it.
         FileBatch copy = {0};
@@ -229,6 +284,7 @@ void file_screen_update(FileScreen *screen, const ConnectorStatus *status, Conne
 
 void file_screen_clear(FileScreen *screen)
 {
+    close_dialog(screen);
     file_batch_clear(&screen->chosen);
     file_batch_clear(&screen->offered);
     *screen = (FileScreen){0};
@@ -337,6 +393,10 @@ static Words sending_words(const FileScreen *screen, const ConnectorStatus *stat
     } else if (files->state == FILE_REQUEST_APPROVED) {
         words.heading = TextFormat("Sending %zu %s", count, files_word(count));
         words.text = progress(files);
+    } else if (screen->no_dialog) {
+        words.text = fitting("The dialog did not open. Drop files instead",
+                             "No dialog. Drop files instead", width);
+        words.is_problem = true;
     } else if (screen->skipped > 0) {
         words.text = TextFormat("Skipped, not a normal file: %zu", screen->skipped);
         words.is_problem = true;
@@ -353,14 +413,16 @@ static Words sending_words(const FileScreen *screen, const ConnectorStatus *stat
     return words;
 }
 
-static void draw_drop_zone(const Panel *panel)
+static void draw_drop_zone(const FileScreen *screen, const Panel *panel)
 {
     int bottom = panel->button_y + BUTTON_HEIGHT;
     box_outline_dashed((Rectangle){(float)panel->x, (float)panel->content_y, (float)panel->width,
                                    (float)(bottom - panel->content_y)},
                        COLOR_BORDER);
+    Button choose = choose_button(screen, panel);
     text_draw_centered("Drop files here", panel->x + panel->width / 2,
-                       (panel->content_y + bottom - TEXT_SIZE) / 2, TEXT_SIZE, COLOR_TEXT);
+                       (int)choose.box.y - 2 * GAP - TEXT_SIZE, TEXT_SIZE, COLOR_TEXT);
+    button_draw(&choose, screen->dialog == NULL);
 }
 
 static void draw_sending(const FileScreen *screen, const ConnectorStatus *status, int64_t now_ms)
@@ -370,7 +432,7 @@ static void draw_sending(const FileScreen *screen, const ConnectorStatus *status
     Words words = sending_words(screen, status, panel.width, now_ms);
     draw_panel(&panel, &words);
     if (screen->chosen.count == 0 && can_choose(files->state)) {
-        draw_drop_zone(&panel);
+        draw_drop_zone(screen, &panel);
         return;
     }
     file_list_draw(screen->chosen_row, &screen->chosen, panel.list);
@@ -383,8 +445,8 @@ static void draw_sending(const FileScreen *screen, const ConnectorStatus *status
         Button cancel = first_button(&panel, "Cancel");
         button_draw(&cancel, true);
     } else if (is_all_sent(screen, files)) {
-        Button clear = first_button(&panel, OTHER_FILES);
-        button_draw(&clear, true);
+        Button choose = choose_button(screen, &panel);
+        button_draw(&choose, screen->dialog == NULL);
     } else {
         Button send = button_with_look(first_button(&panel, "Send"), BUTTON_MAIN);
         Button clear = second_button(&send, "Clear");

@@ -54,8 +54,10 @@ press Enter. Your device shows a code. Type it on the other device to connect th
 device is missing, type its IP address and press Enter to connect. If that fails too, see
 [Firewall](#firewall).
 
-To send files, drop them on the window of a connected device and click Send. Type the new
-code on the other device. The files arrive in its Downloads folder and never replace others.
+To send files, open Files, click Choose files or drop them on the window, and click Send.
+Type the new code on the other device. The files arrive in its Downloads folder and never
+replace others. On Linux, the desktop shows the dialog. If none opens, the desktop has no
+program for it; on niri, install Nautilus or choose the GTK dialog in `niri-portals.conf`.
 
 To share your screen, open Screen on the left, click Share screen and type the code on the
 other device, also under Screen. On Linux, you first choose a monitor in the dialog of your desktop. On Windows, Patchcord asks if there are
