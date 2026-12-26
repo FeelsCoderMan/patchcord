@@ -169,22 +169,36 @@ ScreenCapture *screen_capture_open(ScreenSource *source)
     return capture;
 }
 
-// Takes the newest picture and gives the older ones back. NULL if there is none.
-static IDirect3D11CaptureFrame *take_newest(ScreenCapture *capture)
+// Takes the newest picture and gives the older ones back. It is NULL if there is none. False if
+// Windows gives no more pictures.
+static bool take_newest(ScreenCapture *capture, IDirect3D11CaptureFrame **out)
 {
     IDirect3D11CaptureFrame *newest = NULL;
     IDirect3D11CaptureFrame *frame = NULL;
     // Never more than there can be, so that a fast monitor cannot keep us here.
     for (int i = 0; i < BUFFERS; i++) {
-        if (FAILED(IDirect3D11CaptureFramePool_TryGetNextFrame(capture->pool, &frame)) ||
-            frame == NULL) {
+        if (FAILED(IDirect3D11CaptureFramePool_TryGetNextFrame(capture->pool, &frame))) {
+            release(newest);
+            return false;
+        }
+        if (frame == NULL) {
             break;
         }
         release(newest);
         newest = frame;
         frame = NULL;
     }
-    return newest;
+    *out = newest;
+    return true;
+}
+
+// Without this, a monitor that was unplugged or a graphics driver that started again would look
+// like a screen that does not change.
+static bool is_alive(const ScreenCapture *capture)
+{
+    MONITORINFO info = {.cbSize = sizeof info};
+    return GetMonitorInfoW(capture->monitor, &info) &&
+           ID3D11Device_GetDeviceRemovedReason(capture->device) == S_OK;
 }
 
 // Gets the texture of a picture. NULL if that is not possible.
@@ -274,12 +288,12 @@ static ScreenCaptureResult read_frame(ScreenCapture *capture, IDirect3D11Capture
 ScreenCaptureResult screen_capture_update(ScreenCapture *capture, Pixels *out)
 {
     unmap(capture);
-    IDirect3D11CaptureFrame *frame = take_newest(capture);
+    IDirect3D11CaptureFrame *frame = NULL;
+    if (!take_newest(capture, &frame)) {
+        return SCREEN_CAPTURE_FAILED;
+    }
     if (frame == NULL) {
-        MONITORINFO info = {.cbSize = sizeof info};
-        // Without this, a monitor that was unplugged would look like one that does not change.
-        return GetMonitorInfoW(capture->monitor, &info) ? SCREEN_CAPTURE_SAME
-                                                        : SCREEN_CAPTURE_FAILED;
+        return is_alive(capture) ? SCREEN_CAPTURE_SAME : SCREEN_CAPTURE_FAILED;
     }
     ScreenCaptureResult result = read_frame(capture, frame, out);
     release(frame);
