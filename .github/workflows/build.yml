@@ -45,7 +45,7 @@ jobs:
       # The packages from the README, and git and tar for the actions.
       - run: >-
           dnf -y install --setopt=install_weak_deps=False git tar
-          clang lld make nasm perl systemd-devel pipewire-devel wayland-devel libxkbcommon-devel
+          clang lld make nasm perl systemd-devel pipewire-devel libcurl-devel wayland-devel libxkbcommon-devel
           libX11-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

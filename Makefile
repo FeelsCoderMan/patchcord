@@ -84,8 +84,8 @@ ifeq ($(TARGET),linux)
     CFLAGS       += -D_DEFAULT_SOURCE
     # Pixels of the screen come through PipeWire.
     CFLAGS       += -isystem /usr/include/pipewire-0.3 -isystem /usr/include/spa-0.2
-    # libsystemd has sd-bus, which talks to the desktop.
-    LDFLAGS      := -lm -lsystemd -lpipewire-0.3
+    # libsystemd has sd-bus, which talks to the desktop. libcurl asks for updates.
+    LDFLAGS      := -lm -lsystemd -lpipewire-0.3 -lcurl
     APP_LDFLAGS  := -lX11
     VPX_FLAGS    += --target=x86_64-linux-gcc
     RAYLIB_FLAGS := PLATFORM_OS=LINUX GLFW_LINUX_ENABLE_WAYLAND=$(WAYLAND) GLFW_LINUX_ENABLE_X11=$(X11)
@@ -98,7 +98,7 @@ else ifeq ($(TARGET),windows)
     EXE          := .exe
     # winpthread goes into the app itself, so it needs no DLL next to it.
     LDFLAGS      := -fuse-ld=lld -l:libwinpthread.a -lws2_32 -lshell32 -lole32 -luuid \
-                    -ld3d11 -ldxgi -lruntimeobject
+                    -ld3d11 -ldxgi -lruntimeobject -lwinhttp
     APP_LDFLAGS  := -mwindows -lopengl32 -lgdi32 -lwinmm
     # raylib cuts the paths of dropped files at 260 bytes here. This is PATH_SIZE in path.h.
     RAYLIB_FLAGS := PLATFORM_OS=WINDOWS AR=llvm-ar CUSTOM_CFLAGS=-DMAX_FILEPATH_LENGTH=4096

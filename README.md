@@ -11,7 +11,7 @@ Download Patchcord from the [releases](https://github.com/FeelsCoderMan/patchcor
 Both devices should have the same version.
 
 **Fedora 44 or newer:** extract the `linux.tar.gz` file and start `patchcord`. Other systems with
-glibc 2.43, systemd and PipeWire may work too, but are not tested.
+glibc 2.43, systemd, PipeWire and libcurl may work too, but are not tested.
 
 To get Patchcord into the menu of your desktop, with its icon, run this in the extracted folder:
 
@@ -43,8 +43,8 @@ Both devices must allow UDP and TCP port 47800 on the local network.
 **Fedora 44:**
 
 ```sh
-sudo dnf install clang lld make nasm perl systemd-devel pipewire-devel wayland-devel \
-    libxkbcommon-devel libX11-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel
+sudo dnf install clang lld make nasm perl systemd-devel pipewire-devel libcurl-devel \
+    wayland-devel libxkbcommon-devel libX11-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel
 ```
 
 `make lint` and `make format` also need `clang-tools-extra`.
