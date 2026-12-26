@@ -214,6 +214,19 @@ Screen *screen_open(void)
     return screen;
 }
 
+const ScreenMonitors *screen_monitors(const Screen *screen)
+{
+    (void)screen;
+    static const ScreenMonitors none = {0}; // The dialog has its own list.
+    return &none;
+}
+
+void screen_choose(Screen *screen, int place)
+{
+    (void)screen;
+    (void)place;
+}
+
 ScreenState screen_update(Screen *screen)
 {
     int result;

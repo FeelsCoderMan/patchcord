@@ -9,6 +9,7 @@
 typedef struct {
     Viewer viewer;
     Screen *screen;               // The monitor that we share. NULL if we do not.
+    int monitor;                  // The selected one, while our user chooses.
     bool asked;                   // The other device was asked to view it.
     bool hidden;                  // Our user went back to the files while the stream goes on.
     char digits[CODE_LENGTH + 1]; // The code that the user is typing.
@@ -20,9 +21,10 @@ typedef struct {
 
 // What the window should show.
 typedef enum {
-    STREAM_SCREEN_BAR,    // The files, with stream_screen_draw_bar above them.
-    STREAM_SCREEN_CODES,  // Only stream_screen_draw_codes, because a user must type a code.
-    STREAM_SCREEN_VIEWER, // Only stream_screen_draw_viewer, and nothing private.
+    STREAM_SCREEN_BAR,      // The files, with stream_screen_draw_bar above them.
+    STREAM_SCREEN_CODES,    // Only stream_screen_draw_codes, because a user must type a code.
+    STREAM_SCREEN_MONITORS, // Only stream_screen_draw_monitors, because our user must choose one.
+    STREAM_SCREEN_VIEWER,   // Only stream_screen_draw_viewer, and nothing private.
 } StreamScreenMode;
 
 StreamScreenMode stream_screen_mode(const StreamScreen *screen, const ConnectorStatus *status);
@@ -36,6 +38,7 @@ bool stream_screen_update(StreamScreen *screen, const ConnectorStatus *status,
 void stream_screen_draw_bar(const StreamScreen *screen, const ConnectorStatus *status);
 void stream_screen_draw_codes(const StreamScreen *screen, const ConnectorStatus *status,
                               int64_t now_ms);
+void stream_screen_draw_monitors(const StreamScreen *screen);
 void stream_screen_draw_viewer(const StreamScreen *screen, const ConnectorStatus *status);
 
 // Forgets everything, when the connection is over.

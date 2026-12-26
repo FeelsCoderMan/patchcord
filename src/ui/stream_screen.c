@@ -3,6 +3,7 @@
 #include "button.h"
 #include "code_view.h"
 #include "file_screen.h"
+#include "monitor_picker.h"
 #include "style.h"
 #include "text.h"
 #include "text_field.h"
@@ -19,16 +20,27 @@
 // How long the buttons of the viewer stay after the mouse moved.
 #define BUTTON_SECONDS  2
 #define DESKTOP_STOPPED "The desktop stopped sharing."
+#define NOT_CHOSEN      "You did not choose a monitor."
 
 static bool is_typing(StreamRequestState state)
 {
     return state == STREAM_REQUEST_ASKING || state == STREAM_REQUEST_CHECKING;
 }
 
+// Tells whether our window must ask which monitor to share.
+static bool is_picking(const StreamScreen *screen)
+{
+    return screen->screen != NULL && screen_monitors(screen->screen)->count > 1 &&
+           screen_update(screen->screen) == SCREEN_CHOOSING;
+}
+
 StreamScreenMode stream_screen_mode(const StreamScreen *screen, const ConnectorStatus *status)
 {
     if (status->sharing.state == STREAM_REQUEST_SHOWING_CODE || is_typing(status->viewing.state)) {
         return STREAM_SCREEN_CODES;
+    }
+    if (is_picking(screen)) {
+        return STREAM_SCREEN_MONITORS;
     }
     bool viewing = status->viewing.state == STREAM_REQUEST_APPROVED && !screen->hidden;
     return viewing ? STREAM_SCREEN_VIEWER : STREAM_SCREEN_BAR;
@@ -136,6 +148,7 @@ static void forget_screen(StreamScreen *screen)
 static void start_sharing(StreamScreen *screen)
 {
     screen->screen = screen_open();
+    screen->monitor = 0;
     screen->notice = screen->screen != NULL ? "Choose a monitor in the dialog."
                                             : "Your desktop cannot share the screen.";
 }
@@ -174,7 +187,7 @@ static void update_screen_choice(StreamScreen *screen, const ConnectorStatus *st
     }
     stop_sharing(screen, thread);
     if (state == SCREEN_CANCELLED) {
-        screen->notice = "You did not choose a monitor.";
+        screen->notice = NOT_CHOSEN;
     } else {
         screen->notice = state == SCREEN_CLOSED ? DESKTOP_STOPPED
                                                 : "Your desktop cannot share the screen.";
@@ -250,6 +263,21 @@ static void update_codes(StreamScreen *screen, const ConnectorStatus *status,
     }
 }
 
+static void update_monitors(StreamScreen *screen, ConnectorThread *thread)
+{
+    switch (monitor_picker_update(screen_monitors(screen->screen), &screen->monitor)) {
+    case MONITOR_PICKER_STAY:
+        break;
+    case MONITOR_PICKER_SHARE:
+        screen_choose(screen->screen, screen->monitor);
+        break;
+    case MONITOR_PICKER_CANCEL:
+        stop_sharing(screen, thread);
+        screen->notice = NOT_CHOSEN;
+        break;
+    }
+}
+
 static void update_viewer(StreamScreen *screen, ConnectorThread *thread)
 {
     Vector2 moved = GetMouseDelta();
@@ -295,6 +323,9 @@ bool stream_screen_update(StreamScreen *screen, const ConnectorStatus *status,
     switch (stream_screen_mode(screen, status)) {
     case STREAM_SCREEN_CODES:
         update_codes(screen, status, thread);
+        return true;
+    case STREAM_SCREEN_MONITORS:
+        update_monitors(screen, thread);
         return true;
     case STREAM_SCREEN_VIEWER:
         update_viewer(screen, thread);
@@ -360,6 +391,11 @@ void stream_screen_draw_codes(const StreamScreen *screen, const ConnectorStatus 
         Button view = view_button();
         button_draw(&view, strlen(screen->digits) == CODE_LENGTH);
     }
+}
+
+void stream_screen_draw_monitors(const StreamScreen *screen)
+{
+    monitor_picker_draw(screen_monitors(screen->screen), screen->monitor);
 }
 
 void stream_screen_draw_viewer(const StreamScreen *screen, const ConnectorStatus *status)

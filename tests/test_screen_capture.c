@@ -13,6 +13,16 @@ static void test_capture(void)
         puts("test_screen_capture: skipped, this Windows cannot share a screen (Wine cannot)");
         return;
     }
+    const ScreenMonitors *monitors = screen_monitors(screen);
+    CHECK(monitors->count > 0 && monitors->items[0].main);
+    for (int i = 0; i < monitors->count; i++) {
+        CHECK(monitors->items[i].width > 0 && monitors->items[i].height > 0);
+    }
+    CHECK((screen_update(screen) == SCREEN_CHOSEN) == (monitors->count == 1));
+    screen_choose(screen, -1); // These two are not in the list.
+    screen_choose(screen, monitors->count);
+    CHECK((screen_update(screen) == SCREEN_CHOSEN) == (monitors->count == 1));
+    screen_choose(screen, 0);
     CHECK(screen_update(screen) == SCREEN_CHOSEN);
     // Twice, because everything must be free again for the next stream.
     for (int i = 0; i < 2; i++) {
