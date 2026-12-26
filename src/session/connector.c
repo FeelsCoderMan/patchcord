@@ -44,10 +44,16 @@ void connector_try_code(Connector *connector, const char *digits)
     }
 }
 
-// Makes the device that asked last wait before it can ask again.
-static void pause_device(Connector *connector)
+// Makes the device that asked last wait before it can ask again. 0 ends its pause.
+static void pause_device(Connector *connector, int64_t pause_ms)
 {
-    int64_t until_ms = clock_now_ms() + CONNECTOR_PAUSE_MS;
+    int64_t until_ms = clock_now_ms() + pause_ms;
+    for (size_t i = 0; i < CONNECTOR_PAUSED_MAX; i++) {
+        if (connector->paused[i].ip == connector->from.ip) {
+            connector->paused[i].until_ms = until_ms;
+            return;
+        }
+    }
     connector->paused[connector->next_paused] = (PausedDevice){connector->from.ip, until_ms};
     connector->next_paused = (connector->next_paused + 1) % CONNECTOR_PAUSED_MAX;
 }
@@ -71,7 +77,7 @@ void connector_end(Connector *connector)
         break;
     case CONNECTOR_ASKING:
         pairing_reject(&connector->pairing);
-        pause_device(connector);
+        pause_device(connector, CONNECTOR_PAUSE_MS);
         pairing_close(&connector->pairing);
         break;
     case CONNECTOR_SHOWING_CODE:
@@ -150,6 +156,9 @@ static void show_request(Connector *connector)
     if (connector->status.state == CONNECTOR_ASKING) {
         return;
     }
+    if (!connector->pairing.wrong_code) { // Not when the same request asks again.
+        pause_device(connector, CONNECTOR_ASK_EVERY_MS);
+    }
     connector->status = (ConnectorStatus){
         .other = connector->pairing.other,
         .code = {.expires_ms = connector->pairing.code.expires_ms},
@@ -171,6 +180,9 @@ static void update_pairing(Connector *connector)
         show_request(connector);
         return;
     case PAIRING_APPROVED:
+        if (pairing->role == CPACE_RESPONDER) {
+            pause_device(connector, 0); // Our user knows it.
+        }
         connection_open(&connector->connection, pairing, clock_now_ms());
         connector->status.code = (Code){0};
         // The address stays, because the responder does not learn it from the request.

@@ -176,7 +176,7 @@ NetResult connection_receive(Connection *connection, ChannelMessage *out, int64_
 
 // Sends the rest and the goodbye. It is over when the other device closes the link or also
 // says goodbye. Closing the socket earlier could throw away what is still on its way.
-static void update_ending(Connection *connection, int64_t now_ms)
+static void update_ending(Connection *connection)
 {
     if (!connection->goodbye_sent) {
         ChannelMessage goodbye = {.kind = GOODBYE};
@@ -195,7 +195,8 @@ static void update_ending(Connection *connection, int64_t now_ms)
             connection->state = all_sent ? CONNECTION_ENDED : CONNECTION_LOST;
             return;
         }
-        connection->last_heard_ms = now_ms;
+        // This does not count as hearing from the other device. Otherwise one that keeps talking
+        // could keep the connection from ending.
         connection->goodbye_received |= message.kind == GOODBYE;
     }
     if (all_sent && connection->goodbye_received) {
@@ -210,7 +211,7 @@ void connection_update(Connection *connection, int64_t now_ms)
         // A broken link shows up when receiving.
         channel_flush(&connection->channel);
     } else if (connection->state == CONNECTION_ENDING) {
-        update_ending(connection, now_ms);
+        update_ending(connection);
     }
     bool running = connection->state == CONNECTION_OPEN || connection->state == CONNECTION_ENDING;
     if (running && now_ms - connection->last_heard_ms >= CONNECTION_TIMEOUT_MS) {

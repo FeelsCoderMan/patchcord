@@ -46,6 +46,7 @@ typedef struct {
 bool connection_open(Connection *out, Pairing *pairing, int64_t now_ms);
 
 // Ends the connection after everything in line was sent. What still arrives is thrown away.
+// If the other device does not agree within CONNECTION_TIMEOUT_MS, the connection is lost.
 // Call connection_update until the state is no longer CONNECTION_ENDING, then connection_close.
 void connection_end(Connection *connection);
 

@@ -7,8 +7,10 @@
 #include "stream_request.h"
 
 // After our user rejects a device, it cannot ask again for this long.
-#define CONNECTOR_PAUSE_MS   30000
-#define CONNECTOR_PAUSED_MAX 8
+#define CONNECTOR_PAUSE_MS     30000
+// How often a device may ask at most, so that it cannot take over the window.
+#define CONNECTOR_ASK_EVERY_MS 10000
+#define CONNECTOR_PAUSED_MAX   8
 
 // A device that must wait, by its address, because it can change its name and id.
 typedef struct {

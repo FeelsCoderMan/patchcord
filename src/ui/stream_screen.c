@@ -217,6 +217,12 @@ static void take_pictures(StreamScreen *screen, ConnectorThread *thread)
 static void update_codes(StreamScreen *screen, const ConnectorStatus *status,
                          ConnectorThread *thread)
 {
+    // Always there, so that a device that asks again and again cannot hold our user here.
+    Button disconnect = file_screen_disconnect_button();
+    if (button_clicked(&disconnect)) {
+        connector_thread_end(thread);
+        return;
+    }
     Button cancel = end_button(false);
     if (status->sharing.state == STREAM_REQUEST_SHOWING_CODE && button_clicked(&cancel)) {
         stop_sharing(screen, thread);
@@ -324,6 +330,8 @@ void stream_screen_draw_codes(const StreamScreen *screen, const ConnectorStatus 
 {
     const StreamStatus *sharing = &status->sharing;
     const StreamStatus *viewing = &status->viewing;
+    Button disconnect = file_screen_disconnect_button();
+    button_draw(&disconnect, true);
     if (sharing->state == STREAM_REQUEST_SHOWING_CODE) {
         draw_panel(false, "Share your screen",
                    TextFormat("Type it on the other device: %d s",

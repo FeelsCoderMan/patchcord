@@ -247,6 +247,25 @@ static void test_end_together(void)
     net_close(pair.b);
 }
 
+// The other device keeps talking, but never says goodbye.
+static void test_end_ignored(void)
+{
+    TcpPair pair = tcp_pair();
+    Connection a = open_connection(pair.a, CPACE_REQUESTER, 1);
+    Connection b = open_connection(pair.b, CPACE_RESPONDER, 1);
+    connection_end(&a);
+    for (int64_t now_ms = 0; now_ms < CONNECTION_TIMEOUT_MS; now_ms += 1000) {
+        CHECK(connection_send(&b, &HELLO) == NET_OK);
+        wait_ready(a.channel.socket, false);
+        connection_update(&a, now_ms);
+        CHECK(a.state == CONNECTION_ENDING);
+    }
+    connection_update(&a, CONNECTION_TIMEOUT_MS);
+    CHECK(a.state == CONNECTION_LOST);
+    connection_close(&a);
+    connection_close(&b);
+}
+
 // The other device goes silent, for example because its cable was pulled out.
 static void test_silence(void)
 {
@@ -326,6 +345,7 @@ int main(void)
     test_disconnects();
     test_end();
     test_end_together();
+    test_end_ignored();
     test_silence();
     test_flood();
     net_stop();

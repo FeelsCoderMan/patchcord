@@ -78,6 +78,12 @@ static void connect_pair(Pair *pair)
     CHECK(pair->laptop.status.code.digits[0] == '\0');
 }
 
+// Lets time pass for the desktop, until the laptop may ask again.
+static void end_pause(Pair *pair)
+{
+    pair->desktop.paused[0].until_ms = clock_now_ms();
+}
+
 static void test_codes(void)
 {
     Pair *pair = start_pair();
@@ -91,7 +97,9 @@ static void test_codes(void)
     run_until(pair, CONNECTOR_NO_TRIES, CONNECTOR_NO_TRIES);
 
     // The next request starts fresh.
+    end_pause(pair);
     connect_pair(pair);
+    CHECK(pair->desktop.paused[0].until_ms <= clock_now_ms()); // It may come back at once.
     connector_end(&pair->desktop);
     run_until(pair, CONNECTOR_ENDED, CONNECTOR_ENDED);
     stop_pair(pair);
@@ -124,10 +132,19 @@ static void test_reject_and_cancel(void)
     connector_request(&pair->laptop, &pair->desktop.self);
     run_until(pair, CONNECTOR_FAILED, CONNECTOR_IDLE);
     CHECK(!pair->desktop.changed);
-    pair->desktop.paused[0].until_ms = clock_now_ms(); // The pause is over.
+    end_pause(pair);
     ask(pair);
     connector_end(&pair->laptop);
     run_until(pair, CONNECTOR_IDLE, CONNECTOR_FAILED);
+
+    // Without a rejection, it also has to wait, but not as long.
+    int64_t left_ms = pair->desktop.paused[0].until_ms - clock_now_ms();
+    CHECK(left_ms > 0 && left_ms <= CONNECTOR_ASK_EVERY_MS);
+    pair->desktop.changed = false;
+    connector_request(&pair->laptop, &pair->desktop.self);
+    run_until(pair, CONNECTOR_FAILED, CONNECTOR_FAILED);
+    CHECK(!pair->desktop.changed);
+    end_pause(pair);
 
     // The app closes while connected. After that, nobody listens there any more.
     connect_pair(pair);
