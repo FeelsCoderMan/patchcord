@@ -30,6 +30,7 @@ typedef struct {
     ConnectionScreen connection_screen;
     FileScreen file_screen;
     StreamScreen stream_screen;
+    SettingsScreen settings_screen;
     FolderChoice folder; // For received files.
 } App;
 
@@ -115,6 +116,7 @@ static bool change_page(App *app)
     app->page = page;
     if (page == PAGE_SETTINGS) {
         folder_choice_refresh(&app->folder);
+        app->settings_screen = (SettingsScreen){0};
     }
     return true;
 }
@@ -186,6 +188,14 @@ static void update_screen(App *app)
     }
 }
 
+static void update_settings(App *app)
+{
+    if (settings_screen_update(&app->settings_screen, &app->folder) && app->connector != NULL) {
+        stream_screen_set_quality(&app->stream_screen, app->connector,
+                                  app->folder.settings.quality);
+    }
+}
+
 static void draw_title(void)
 {
     text_draw("Patchcord", (int)page_area().x, MARGIN, TITLE_SIZE, COLOR_TEXT);
@@ -221,7 +231,7 @@ static void draw(const App *app)
     Column column = make_column(app);
     column_draw(&column);
     if (app->page == PAGE_SETTINGS) {
-        settings_screen_draw(&app->folder);
+        settings_screen_draw(&app->settings_screen, &app->folder);
     } else if (app->connector == NULL) {
         draw_title();
         text_draw("Cannot use the network. Is Patchcord already open?", (int)page_area().x,
@@ -246,12 +256,13 @@ int main(void)
     SetExitKey(KEY_NULL); // Escape cancels a request instead of closing the app.
     SetWindowMinSize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
     text_load();
-    static App app = {.stream_screen.quality.quality = STREAM_QUALITY_DEFAULT};
+    static App app;
     Path settings_folder;
     if (!path_settings_folder(&settings_folder)) {
         settings_folder.text[0] = '\0'; // Then the user cannot change them.
     }
     folder_choice_start(&app.folder, &settings_folder);
+    app.stream_screen.quality.quality = app.folder.settings.quality;
     bool network = net_start();
     bool started = network && start(&app);
 
@@ -264,7 +275,7 @@ int main(void)
         }
         folder_choice_update(&app.folder);
         if (app.page == PAGE_SETTINGS && !is_viewing(&app)) {
-            settings_screen_update(&app.folder);
+            update_settings(&app);
         }
         draw(&app);
     }

@@ -64,8 +64,8 @@ To share your screen, open Screen on the left, click Share screen and type the c
 other device, also under Screen. On Linux, you first choose a monitor in the dialog of your desktop. On Windows, Patchcord asks if there are
 several monitors. Windows may draw a yellow border around the shared one, and needs Windows 10
 version 1903 or newer. Next to the button, choose 480p,
-720p or 1080p, all with 30 pictures per second. You can change it while you share, and it
-stays until Patchcord closes. In the viewer, move the mouse to get the buttons. Back to
+720p or 1080p, all with 30 pictures per second. You can change it while you share, until
+Patchcord closes. Settings changes it for good. In the viewer, move the mouse to get the buttons. Back to
 Patchcord, or Escape, leaves it while the stream goes on. Full screen
 covers the whole monitor, and Escape ends it.
 

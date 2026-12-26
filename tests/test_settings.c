@@ -40,6 +40,32 @@ static void test_save_and_load(void)
     check_folder(longest.folder.text);
 }
 
+static void check_quality(StreamQuality expected)
+{
+    Settings settings;
+    settings_load(&settings, FOLDER);
+    CHECK(settings.quality == expected);
+}
+
+static void test_quality(void)
+{
+    path_remove(NAME);
+    check_quality(STREAM_QUALITY_DEFAULT);
+    Settings settings = {.folder.text = "/a"};
+    for (int i = 0; i < STREAM_QUALITY_COUNT; i++) {
+        CHECK(settings_set_quality(&settings, (StreamQuality)i, FOLDER));
+        CHECK(settings.quality == (StreamQuality)i);
+        check_quality((StreamQuality)i);
+        check_folder("/a"); // It stays.
+    }
+    CHECK(!settings_set_quality(&settings, STREAM_QUALITY_480P, "missing/" FOLDER));
+    CHECK(settings.quality == STREAM_QUALITY_1080P);
+    write_settings("quality=720\r\n");
+    check_quality(STREAM_QUALITY_720P);
+    write_settings("quality=999\nquality=\nquality=480");
+    check_quality(STREAM_QUALITY_DEFAULT);
+}
+
 static void test_other_content(void)
 {
     write_settings("color=blue\r\nfolder=/a\r\n\r\n");
@@ -82,6 +108,7 @@ int main(void)
     CHECK(path_settings_folder(&folder));
     test_save_and_load();
     test_other_content();
+    test_quality();
     test_check();
     return 0;
 }

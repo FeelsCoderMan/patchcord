@@ -332,6 +332,13 @@ static Action find_action(const StreamScreen *screen, const ConnectorStatus *sta
     return ACTION_NONE;
 }
 
+void stream_screen_set_quality(StreamScreen *screen, ConnectorThread *thread, StreamQuality quality)
+{
+    if (connector_thread_set_quality(thread, quality)) {
+        screen->quality.quality = quality;
+    }
+}
+
 // True if the mouse was only for the menu.
 static bool update_quality(StreamScreen *screen, const ConnectorStatus *status,
                            ConnectorThread *thread)
@@ -341,11 +348,11 @@ static bool update_quality(StreamScreen *screen, const ConnectorStatus *status,
         screen->quality.open = false;
         return false;
     }
-    StreamQuality old = screen->quality.quality;
-    bool used = quality_menu_update(&screen->quality, row_x(&content, MENU), row_y(&content));
-    if (screen->quality.quality != old && status->sharing.state == STREAM_REQUEST_APPROVED &&
-        !connector_thread_set_quality(thread, screen->quality.quality)) {
-        screen->quality.quality = old;
+    QualityMenu menu = screen->quality;
+    bool used = quality_menu_update(&menu, row_x(&content, MENU), row_y(&content));
+    screen->quality.open = menu.open;
+    if (menu.quality != screen->quality.quality) {
+        stream_screen_set_quality(screen, thread, menu.quality);
     }
     return used;
 }

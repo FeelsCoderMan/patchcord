@@ -31,6 +31,10 @@ typedef enum {
 
 StreamScreenMode stream_screen_mode(const StreamScreen *screen, const ConnectorStatus *status);
 
+// Shares our screen in this quality from now on, also if it is already shared.
+void stream_screen_set_quality(StreamScreen *screen, ConnectorThread *thread,
+                               StreamQuality quality);
+
 // Takes new pictures, and handles the mouse and the keyboard. If another page is open, only the
 // viewer handles them.
 void stream_screen_update(StreamScreen *screen, const ConnectorStatus *status,

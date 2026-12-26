@@ -3,8 +3,14 @@
 
 #include "app/folder_choice.h"
 
-// Handles the mouse.
-void settings_screen_update(FolderChoice *folder);
+// Start with everything set to 0, each time the page opens.
+typedef struct {
+    bool menu_open; // The one for the quality.
+    bool not_saved; // The last quality could not be remembered, so the old one stays.
+} SettingsScreen;
 
-// Draws the page between BeginDrawing and EndDrawing.
-void settings_screen_draw(const FolderChoice *folder);
+// Handles the mouse. True if the user chose another quality.
+bool settings_screen_update(SettingsScreen *screen, FolderChoice *folder);
+
+// Draws the page. Call it between BeginDrawing and EndDrawing.
+void settings_screen_draw(const SettingsScreen *screen, const FolderChoice *folder);
