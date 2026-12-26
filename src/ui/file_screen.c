@@ -246,27 +246,36 @@ static void take_offer(FileScreen *screen, ConnectorThread *thread, FolderChoice
         screen->offered = list;
         screen->offered_row = 0;
         screen->digits[0] = '\0';
+        screen->accepting = false;
         folder_choice_refresh(folder); // It may be gone since the last time.
     }
 }
 
 // Lets the user choose another folder, because the files cannot be saved in the old one.
-static void update_missing_folder(const Panel *panel, ConnectorThread *thread, FolderChoice *folder)
+static void update_missing_folder(FileScreen *screen, const Panel *panel, ConnectorThread *thread,
+                                  FolderChoice *folder)
 {
     Button choose = first_button(panel, CHOOSE_FOLDER);
     Button reject = second_button(&choose, "Reject");
     if (button_clicked(&choose)) {
+        screen->accepting = false; // Our user accepts again after seeing the new folder.
         folder_choice_ask(folder, GetWindowHandle());
     } else if (button_clicked(&reject)) {
         connector_thread_end_receiving(thread);
     }
 }
 
-static void accept_offer(FileScreen *screen, ConnectorThread *thread, FolderChoice *folder)
+// Goes on after the last check of the folder. If it failed, the code stays until there is another
+// folder.
+static void finish_accepting(FileScreen *screen, ConnectorThread *thread,
+                             const FolderChoice *folder)
 {
-    folder_choice_refresh(folder);
+    if (!screen->accepting || folder_choice_is_checking(folder)) {
+        return;
+    }
+    screen->accepting = false;
     if (folder->state != SAVE_FOLDER_OK) {
-        return; // The code stays until there is another folder.
+        return;
     }
     FileBatchDigest seen = file_batch_digest(&screen->offered);
     connector_thread_try_file_code(thread, screen->digits, &seen, &folder->folder);
@@ -288,10 +297,15 @@ static void update_receiving(FileScreen *screen, const ConnectorStatus *status,
     }
     if (status->receiving.state != FILE_REQUEST_ASKING) {
         screen->digits[0] = '\0';
+        screen->accepting = false;
         return;
     }
+    finish_accepting(screen, thread, folder);
     if (folder->state != SAVE_FOLDER_OK) {
-        update_missing_folder(&panel, thread, folder);
+        update_missing_folder(screen, &panel, thread, folder);
+        return;
+    }
+    if (screen->accepting) {
         return;
     }
     text_field_edit(screen->digits, sizeof screen->digits, "0123456789");
@@ -299,7 +313,8 @@ static void update_receiving(FileScreen *screen, const ConnectorStatus *status,
     Button reject = second_button(&accept, "Reject");
     bool enter = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
     if (strlen(screen->digits) == CODE_LENGTH && (enter || button_clicked(&accept))) {
-        accept_offer(screen, thread, folder);
+        screen->accepting = true;
+        folder_choice_refresh(folder);
     } else if (button_clicked(&reject)) {
         connector_thread_end_receiving(thread);
     }
@@ -561,6 +576,9 @@ static const char *folder_words(const FolderChoice *folder, int width)
     default:
         break;
     }
+    if (folder->state == SAVE_FOLDER_UNKNOWN) {
+        return "Checking your folder";
+    }
     if (folder->state == SAVE_FOLDER_MISSING) {
         return fitting("Your folder for received files is missing", "Your folder is missing",
                        width);
@@ -589,7 +607,7 @@ static Words receiving_words(const FileScreen *screen, const ConnectorStatus *st
         };
         if (files->state == FILE_REQUEST_ASKING && folder->state != SAVE_FOLDER_OK) {
             words.text = folder_words(folder, width);
-            words.is_problem = true;
+            words.is_problem = folder->state != SAVE_FOLDER_UNKNOWN;
         } else if (files->state == FILE_REQUEST_ASKING) {
             words.text = fitting(TextFormat("%s %d seconds left",
                                             files->wrong_code ? "That code is wrong. Try again."
@@ -613,6 +631,9 @@ static Words receiving_words(const FileScreen *screen, const ConnectorStatus *st
     if (why != NULL) {
         return (Words){"Receive files", why, true};
     }
+    if (folder->state == SAVE_FOLDER_UNKNOWN) {
+        return (Words){"Receive files", "Checking your folder", false};
+    }
     if (folder->state != SAVE_FOLDER_OK) {
         return (Words){"Receive files", "Choose a folder in Settings", true};
     }
@@ -624,12 +645,18 @@ static Words receiving_words(const FileScreen *screen, const ConnectorStatus *st
 // Takes the place of the code.
 static void draw_missing_folder(const Panel *panel, const FolderChoice *folder, int seconds)
 {
-    bool no_dialog = folder->problem == FOLDER_PROBLEM_NO_DIALOG;
-    text_draw(no_dialog ? "Or use Downloads in Settings" : "Choose another one to accept", panel->x,
-              panel->content_y, TEXT_SIZE, COLOR_QUIET);
+    bool checking = folder->state == SAVE_FOLDER_UNKNOWN;
+    const char *what = "Choose another one to accept";
+    if (folder->problem == FOLDER_PROBLEM_NO_DIALOG) {
+        what = "Or use Downloads in Settings";
+    } else if (checking) {
+        what = "Wait, or choose another one";
+    }
+    text_draw(what, panel->x, panel->content_y, TEXT_SIZE, COLOR_QUIET);
     text_draw(TextFormat("%d seconds left", seconds), panel->x, panel->content_y + LINE_STEP,
               TEXT_SIZE, COLOR_QUIET);
-    Button choose = button_with_look(first_button(panel, CHOOSE_FOLDER), BUTTON_MAIN);
+    Button choose = button_with_look(first_button(panel, CHOOSE_FOLDER),
+                                     checking ? BUTTON_PLAIN : BUTTON_MAIN);
     Button reject = second_button(&choose, "Reject");
     button_draw(&choose, true);
     button_draw(&reject, true);

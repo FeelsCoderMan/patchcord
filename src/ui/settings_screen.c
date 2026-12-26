@@ -25,6 +25,7 @@
 #define SWITCH_EDGE    4
 
 #define NOT_SAVED "Patchcord cannot save this setting"
+#define CHECKING  "Checking the folder. This can take a while on a network drive"
 
 // Where everything about the folder is.
 typedef struct {
@@ -134,6 +135,8 @@ static const char *problem_words(FolderProblem problem)
 static const char *state_words(const FolderChoice *folder)
 {
     switch (folder->state) {
+    case SAVE_FOLDER_UNKNOWN:
+        return CHECKING;
     case SAVE_FOLDER_MISSING:
         return is_downloads(folder) ? "Your Downloads folder is missing. Choose another one"
                                     : "This folder no longer exists. Choose another one";
@@ -159,7 +162,7 @@ static void draw_path(const char *path, Rectangle field)
 static void draw_folder(const FolderChoice *folder)
 {
     FolderBox box = make_folder_box();
-    bool ok = folder->state == SAVE_FOLDER_OK;
+    bool ok = folder->state == SAVE_FOLDER_OK || folder->state == SAVE_FOLDER_UNKNOWN;
     int y = BOX_TOP + BOX_PADDING;
     box_fill(box.box, BOX_RADIUS, COLOR_BOX);
     text_draw_bold("Folder for received files", box.x, y, TEXT_SIZE, COLOR_TEXT);
@@ -171,6 +174,10 @@ static void draw_folder(const FolderChoice *folder)
     button_draw(&choose, true);
     button_draw(&box.downloads, !is_downloads(folder));
     const char *problem = problem_words(folder->problem);
+    if (folder->slow) {
+        text_draw(CHECKING, box.x, BOX_TOP + STATE_TOP, TEXT_SIZE, COLOR_QUIET);
+        return;
+    }
     text_draw(problem != NULL ? problem : state_words(folder), box.x, BOX_TOP + STATE_TOP,
               TEXT_SIZE, ok && problem == NULL ? COLOR_QUIET : COLOR_ERROR);
 }

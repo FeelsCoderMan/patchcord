@@ -25,6 +25,7 @@ typedef struct {
     TransferTime sending_time;
     TransferTime receiving_time;
     char digits[CODE_LENGTH + 1]; // The code that the user is typing.
+    bool accepting;               // Our user accepted, and the folder is being checked once more.
 } FileScreen;
 
 // Handles dropped files, the mouse and the keyboard. Received files go to the folder, and
